@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --btn-color: #3B9EE8;
+  --btn-text-color: #FFFFFF;
+  --accent-color: #3B9EE8;
+  --bg-color: #121215;
+  --font-heading: var(--font-oswald), sans-serif;
+  --weight-heading: 700;
+  --font-large: var(--font-montserrat), sans-serif;
+  --weight-large: 600;
+  --font-nav: var(--font-montserrat), sans-serif;
+  --weight-nav: 500;
+  --font-body: var(--font-montserrat), sans-serif;
+  --weight-body: 400;
+  --font-oswald: 'Oswald', sans-serif;
+  --font-montserrat: 'Montserrat', sans-serif;
+}
+
+.text-accent-custom {
+  color: var(--btn-color);
+}
+
+.border-accent-custom {
+  border-color: var(--btn-color);
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-heading);
+}
+
+.font-large {
+  font-family: var(--font-large);
+  font-weight: var(--weight-large);
+}
+
+.font-nav {
+  font-family: var(--font-nav);
+  font-weight: var(--weight-nav);
+}
+
+.font-body {
+  font-family: var(--font-body);
+  font-weight: var(--weight-body);
+}
+
+.btn-primary-custom {
+  background-color: var(--btn-color);
+  color: var(--btn-text-color);
+}
+
+.btn-primary-custom:hover {
+  filter: brightness(1.08);
+}
+.text-btn-custom {
+  color: var(--btn-text-color);
+}

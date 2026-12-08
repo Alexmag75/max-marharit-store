@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Category {
+  id          Int                @id @default(autoincrement())
+  slug        String             @unique
+  title       String
+  description String?            @db.Text
+  coverUrl    String?
+  order       Int                @default(0)
+  isVisible   Boolean            @default(true)
+  viewsCount  Int                @default(0)
+  products    Product[]
+  createdAt   DateTime           @default(now())
+  viewEvents  ProductViewEvent[]
+}
+
+model FormatOption {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model Product {
+  id              Int                   @id @default(autoincrement())
+  slug            String                @unique
+  title           String
+  price           String
+  priceValue      Float                 @default(0)
+  description     String                @db.Text
+  tags            String?               @db.Text
+  coverImage      String?
+  formats         String?               @db.Text
+  fileFormat      String?
+  softwareVersion String?
+  viewsCount      Int                   @default(0)
+  categoryId      Int
+  category        Category              @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  images          ProductImage[]
+  storeLinks      StoreLink[]
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  viewEvents      ProductViewEvent[]
+  clickEvents     StoreLinkClickEvent[]
+}
+
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  url       String
+  order     Int     @default(0)
+  isCover   Boolean @default(false)
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model StoreLink {
+  id          Int                   @id @default(autoincrement())
+  storeName   String
+  licenseType String                @default("")
+  buttonLabel String                @default("")
+  url         String
+  order       Int                   @default(0)
+  clicksCount Int                   @default(0)
+  productId   Int
+  product     Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  clickEvents StoreLinkClickEvent[]
+}
+
+model SitePage {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique
+  title     String
+  content   String   @db.LongText
+  updatedAt DateTime @updatedAt
+}
+
+model SiteSetting {
+  id              Int      @id @default(1)
+  buttonColor     String   @default("#3B9EE8")
+  buttonTextColor String   @default("#FFFFFF")
+  accentColor     String   @default("#38BDF8")
+  headingFont     String   @default("Agency FB Bold")
+  largeTextFont   String   @default("Montserrat SemiBold")
+  navFont         String   @default("Montserrat Medium")
+  bodyFont        String   @default("Montserrat Regular")
+  updatedAt       DateTime @updatedAt
+}
+model AboutPage {
+  id           Int            @id @default(1)
+  title        String         @default("ABOUT ME")
+  bio          String         @db.Text
+  coverUrl     String         @default("/images/about-cover.jpg")
+  projectsLbl  String         @default("SELECTED PROJECTS")
+  portfolioLbl String         @default("VIEW FULL PORTFOLIO")
+  portfolioUrl String         @default("https://www.artstation.com/")
+  projects     AboutProject[]
+  updatedAt    DateTime       @updatedAt
+}
+
+model AboutProject {
+  id        Int       @id @default(autoincrement())
+  aboutId   Int       @default(1)
+  about     AboutPage @relation(fields: [aboutId], references: [id], onDelete: Cascade)
+  title     String?
+  imageUrl  String
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+}
+
+model ContactPage {
+  id          Int                 @id @default(1)
+  title       String              @default("CONTACT")
+  emailLabel  String              @default("EMAIL")
+  email       String              @default("maxmarharit@gmail.com")
+  socialLabel String              @default("SOCIAL MEDIA")
+  socials     ContactSocialLink[]
+  updatedAt   DateTime            @updatedAt
+}
+
+model ContactSocialLink {
+  id        Int         @id @default(autoincrement())
+  contactId Int         @default(1)
+  contact   ContactPage @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  platform  String // 'linkedin' | 'youtube' | 'artstation' | 'instagram' | 'custom'
+  label     String?
+  url       String
+  iconUrl   String? // Если загружена своя картинка вместо встроенной иконки
+  sortOrder Int         @default(0)
+  createdAt DateTime    @default(now())
+}
+
+model SoftwareOption {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model ProductViewEvent {
+  id         Int      @id @default(autoincrement())
+  productId  Int
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  categoryId Int
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([productId, createdAt])
+  @@index([categoryId, createdAt])
+}
+
+model StoreLinkClickEvent {
+  id          Int       @id @default(autoincrement())
+  storeLinkId Int
+  storeLink   StoreLink @relation(fields: [storeLinkId], references: [id], onDelete: Cascade)
+  productId   Int
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([storeLinkId, createdAt])
+  @@index([productId, createdAt])
+}

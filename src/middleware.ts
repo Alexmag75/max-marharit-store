@@ -11,7 +11,6 @@ export async function middleware(req: NextRequest) {
     ) {
         return NextResponse.next();
     }
-
     const token = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
     const isValid = token ? verifyAdminToken(token) : null;
 

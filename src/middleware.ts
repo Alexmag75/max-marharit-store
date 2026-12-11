@@ -4,8 +4,11 @@ import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
 export async function middleware(req: NextRequest) {
     const { pathname } = req.nextUrl;
 
-
-    if (pathname === '/admin/login' || pathname === '/api/admin/login') {
+    if (
+        pathname === '/admin/login' ||
+        pathname === '/api/admin/login' ||
+        (pathname.startsWith('/api/upload') && req.method === 'GET')
+    ) {
         return NextResponse.next();
     }
 
@@ -13,7 +16,6 @@ export async function middleware(req: NextRequest) {
     const isValid = token ? await verifyAdminToken(token) : null;
 
     if (!isValid) {
-
         if (pathname.startsWith('/api/')) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }

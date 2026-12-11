@@ -1,8 +1,19 @@
 import { Suspense } from 'react';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
-import AdminDashboard from "@/components/admin/AdminDashboard";
+import { ADMIN_COOKIE_NAME, verifyAdminToken } from '@/lib/auth';
+import AdminDashboard from '@/components/admin/AdminDashboard';
 
 async function AdminContent() {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+    const isValid = token ? await verifyAdminToken(token) : null;
+
+    if (!isValid) {
+        redirect('/admin/login');
+    }
+
     const [categories, products, pages] = await Promise.all([
         prisma.category.findMany({ orderBy: { id: 'asc' } }),
         prisma.product.findMany({
@@ -36,6 +47,5 @@ export default function AdminPage() {
         >
             <AdminContent />
         </Suspense>
-
     );
 }

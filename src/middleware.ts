@@ -13,7 +13,7 @@ export async function middleware(req: NextRequest) {
     }
 
     const token = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-    const isValid = token ? await verifyAdminToken(token) : null;
+    const isValid = token ? verifyAdminToken(token) : null;
 
     if (!isValid) {
         if (pathname.startsWith('/api/')) {

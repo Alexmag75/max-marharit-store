@@ -23,10 +23,10 @@ export async function verifyAdminToken(token: string) {
     }
 }
 
-export async function isAdminAuthenticated() {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-    if (!token) return false;
-    const payload = await verifyAdminToken(token);
-    return Boolean(payload);
-}
+// export async function isAdminAuthenticated() {
+//     const cookieStore = await cookies();
+//     const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+//     if (!token) return false;
+//     const payload = await verifyAdminToken(token);
+//     return Boolean(payload);
+// }

@@ -15,9 +15,13 @@ export async function POST(req: NextRequest) {
         const token = await createAdminToken(login);
         const response = NextResponse.json({ ok: true });
 
+        const isHttps =
+            req.nextUrl.protocol === 'https:' ||
+            req.headers.get('x-forwarded-proto') === 'https';
+
         response.cookies.set(ADMIN_COOKIE_NAME, token, {
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
+            secure: isHttps,
             sameSite: 'lax',
             path: '/',
             maxAge: 60 * 60 * 24 * 31,

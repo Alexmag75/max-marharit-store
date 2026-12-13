@@ -24,8 +24,7 @@ export default function ProductCard({ product }: { product: ProductCardItem }) {
             style={{ '--card-accent': 'var(--accent-color, #38BDF8)' } as React.CSSProperties}
             className="group block bg-[#1A1A1E] border border-neutral-800 hover:border-[var(--card-accent)] rounded-lg p-3.5 transition-[border-color,box-shadow] duration-200 ease-out hover:shadow-xl hover:shadow-black/50"
         >
-
-            <div className="w-full aspect-[4/3] bg-[#242429] rounded-md overflow-hidden mb-4 relative flex items-center justify-center border border-neutral-800">
+            <div className="w-full aspect-video bg-[#242429] rounded-md overflow-hidden mb-4 relative flex items-center justify-center border border-neutral-800">
                 {hasPreview ? (
                     <img
                         src={coverUrl}
@@ -34,8 +33,8 @@ export default function ProductCard({ product }: { product: ProductCardItem }) {
                     />
                 ) : (
                     <span className="text-neutral-500 text-xs uppercase tracking-widest">
-                No Preview
-            </span>
+                        No Preview
+                    </span>
                 )}
             </div>
 
@@ -47,10 +46,9 @@ export default function ProductCard({ product }: { product: ProductCardItem }) {
                     style={{ color: 'var(--card-accent)' }}
                     className="text-sm font-bold shrink-0 bg-white/5 border border-white/10 px-2.5 py-0.5 rounded"
                 >
-            {product.price}
-        </span>
+                    {product.price}
+                </span>
             </div>
-            <div className="pointer-events-none absolute inset-0 bg-black/0 transition-colors duration-300 group-hover:bg-black/25" />
         </Link>
     );
 }

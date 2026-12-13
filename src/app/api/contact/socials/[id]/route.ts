@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 
 export async function PATCH(
@@ -28,6 +28,7 @@ export async function PATCH(
         });
 
         revalidatePath('/contact');
+        revalidateTag('footer-links', 'max')
         return NextResponse.json(updated);
     } catch (error) {
         console.error('PATCH /api/contact/socials/[id] error:', error);
@@ -48,6 +49,7 @@ export async function DELETE(
 
         await prisma.contactSocialLink.delete({ where: { id: itemId } });
         revalidatePath('/contact');
+        revalidateTag('footer-links', 'max')
         return NextResponse.json({ ok: true });
     } catch (error) {
         console.error('DELETE /api/contact/socials/[id] error:', error);

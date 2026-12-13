@@ -37,8 +37,6 @@ export default function CategoryCard3D({
                 />
             )}
 
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10 group-hover:from-black/80 transition-colors duration-300" />
-
             <div className="relative z-10 flex items-end justify-between gap-4">
                 <div>
                     <h2

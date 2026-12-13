@@ -205,68 +205,72 @@ export default function AboutView({ data }: { data: AboutPageData }) {
             {activeProject && lightboxIndex !== null && (
                 <div
                     onClick={() => setLightboxIndex(null)}
-                    className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xs flex items-center justify-center p-4 sm:p-8"
+                    className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xs flex flex-col justify-between p-2 sm:p-4"
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className="relative max-w-6xl w-full max-h-[90vh] flex flex-col items-center justify-center"
+                        className="w-full flex items-center justify-end shrink-0 z-20"
                     >
-
                         <button
                             type="button"
                             onClick={() => setLightboxIndex(null)}
                             aria-label="Закрыть"
-                            className="absolute -top-11 right-0 px-3 py-1 rounded bg-[#1F1F26] border border-neutral-700 text-xs font-semibold text-white hover:border-[var(--btn-color,#38BDF8)] cursor-pointer"
+                            className="px-3 py-1.5 rounded bg-[#1F1F26]/90 border border-neutral-700 text-xs font-semibold text-white hover:border-[var(--btn-color,#38BDF8)] cursor-pointer"
                         >
                             ✕ Close (Esc)
                         </button>
+                    </div>
 
-                        <div className="relative w-full flex items-center justify-center">
-                            {data.projects.length > 1 && (
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setLightboxIndex(
-                                            (lightboxIndex - 1 + data.projects.length) % data.projects.length
-                                        )
-                                    }
-                                    aria-label="Previous image"
-                                    className="btn-primary-custom absolute left-2 sm:left-4 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-lg font-bold shadow-lg cursor-pointer"
-                                >
-                                    ‹
-                                </button>
-                            )}
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="relative flex-1 min-h-0 w-full flex items-center justify-center my-1"
+                    >
+                        {data.projects.length > 1 && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setLightboxIndex(
+                                        (lightboxIndex - 1 + data.projects.length) % data.projects.length
+                                    )
+                                }
+                                aria-label="Previous image"
+                                className="btn-primary-custom absolute left-2 sm:left-4 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-lg font-bold shadow-lg cursor-pointer"
+                            >
+                                ‹
+                            </button>
+                        )}
 
-                            <img
-                                src={activeProject.imageUrl}
-                                alt={activeProject.title || `Project ${lightboxIndex + 1}`}
-                                className="max-h-[80vh] max-w-full object-contain rounded-lg border border-neutral-800 shadow-2xl"
-                            />
+                        <img
+                            src={activeProject.imageUrl}
+                            alt={activeProject.title || `Project ${lightboxIndex + 1}`}
+                            className="max-w-full max-h-full w-auto h-auto object-contain rounded-md shadow-2xl"
+                        />
 
-                            {data.projects.length > 1 && (
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setLightboxIndex((lightboxIndex + 1) % data.projects.length)
-                                    }
-                                    aria-label="Next image"
-                                    className="btn-primary-custom absolute right-2 sm:right-4 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-lg font-bold shadow-lg cursor-pointer"
-                                >
-                                    ›
-                                </button>
-                            )}
-                        </div>
+                        {data.projects.length > 1 && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setLightboxIndex((lightboxIndex + 1) % data.projects.length)
+                                }
+                                aria-label="Next image"
+                                className="btn-primary-custom absolute right-2 sm:right-4 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-lg font-bold shadow-lg cursor-pointer"
+                            >
+                                ›
+                            </button>
+                        )}
+                    </div>
 
-                        <div className="mt-3 flex items-center gap-4 text-xs text-neutral-300">
-                            {activeProject.title && <span>{activeProject.title}</span>}
-                            <span className="text-neutral-500">
-                                {lightboxIndex + 1} / {data.projects.length}
-                            </span>
-                        </div>
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="shrink-0 flex items-center justify-center gap-4 text-xs text-neutral-300 pt-1"
+                    >
+                        {activeProject.title && <span>{activeProject.title}</span>}
+                        <span className="text-neutral-500">
+                            {lightboxIndex + 1} / {data.projects.length}
+                        </span>
                     </div>
                 </div>
             )}
         </div>
-
     );
 }

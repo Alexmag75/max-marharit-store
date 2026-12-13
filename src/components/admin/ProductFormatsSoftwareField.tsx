@@ -2,27 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 
-export const DEFAULT_FORMAT_PRESETS = [
-    '.FBX',
-    '.OBJ',
-    '.BLEND',
-    '.MA / .MB',
-    '.MAX',
-    '.USD / .USDA',
-    '.ZTL',
-];
+export const DEFAULT_FORMAT_PRESETS: string[] = [];
 
-export const DEFAULT_SOFTWARE_PRESETS = [
-    'Blender',
-    'Maya',
-    '3ds Max',
-    'ZBrush',
-    'Houdini',
-    'Cinema 4D',
-    'Substance 3D Painter',
-    'Marmoset Toolbag',
-    'Unreal Engine',
-];
+export const DEFAULT_SOFTWARE_PRESETS: string[] = [];
 
 interface ProductFormatsSoftwareFieldProps {
     availableFormats: string[];
@@ -54,7 +36,7 @@ export default function ProductFormatsSoftwareField({
                                                         softwareVersion,
                                                         onChangeSoftwareVersion,
                                                     }: ProductFormatsSoftwareFieldProps) {
-    const [catalogSoftware, setCatalogSoftware] = useState<string[]>(DEFAULT_SOFTWARE_PRESETS);
+    const [catalogSoftware, setCatalogSoftware] = useState<string[]>([]);
     const [newSoftwareInput, setNewSoftwareInput] = useState('');
     const [addingSoftware, setAddingSoftware] = useState(false);
 
@@ -72,7 +54,7 @@ export default function ProductFormatsSoftwareField({
                             typeof s?.name === 'string' ? s.name.trim() : ''
                         )
                         .filter(Boolean);
-                    setCatalogSoftware(Array.from(new Set([...DEFAULT_SOFTWARE_PRESETS, ...dbNames])));
+                    setCatalogSoftware(Array.from(new Set(dbNames)));
                 }
             } catch {
             }

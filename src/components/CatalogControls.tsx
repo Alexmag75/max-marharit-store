@@ -15,42 +15,43 @@ interface CatalogControlsProps {
     totalFilteredCount: number;
     currentPage: number;
     totalPages: number;
-    availableSoftware?: string[];
+    availableFormats?: string[];
 }
 
-export default function CatalogControls(props: CatalogControlsProps) {
-    const searchParams = useSearchParams();
-    return <CatalogControlsInner key={searchParams.toString()} {...props} />;
-}
-
-function CatalogControlsInner({
-                                  totalFilteredCount,
-                                  currentPage,
-                                  totalPages,
-                                  availableSoftware = [],
-                              }: CatalogControlsProps) {
+export default function CatalogControls({
+                                            totalFilteredCount,
+                                            currentPage,
+                                            totalPages,
+                                            availableFormats = [],
+                                        }: CatalogControlsProps) {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
 
     const [queryText, setQueryText] = useState(searchParams.get('q') ?? '');
-    const [softwareFilter, setSoftwareFilter] = useState(searchParams.get('software') ?? '');
+    const [formatFilter, setFormatFilter] = useState(searchParams.get('format') ?? '');
     const [sortOption, setSortOption] = useState(normalizeSort(searchParams.get('sort')));
 
+    useEffect(() => {
+        setQueryText(searchParams.get('q') ?? '');
+        setFormatFilter(searchParams.get('format') ?? '');
+        setSortOption(normalizeSort(searchParams.get('sort')));
+    }, [searchParams]);
 
-    const updateParams = (updates: {
+    const buildAndPushUrl = (updates: {
         q?: string;
-        software?: string;
+        format?: string;
         sort?: SortOption;
         page?: number;
     }) => {
         const params = new URLSearchParams(searchParams.toString());
         params.delete('price');
         params.delete('priceMode');
+        params.delete('software');
 
         const nextQ = updates.q !== undefined ? updates.q.trim() : queryText.trim();
-        const nextSoftware =
-            updates.software !== undefined ? updates.software.trim() : softwareFilter.trim();
+        const nextFormat =
+            updates.format !== undefined ? updates.format.trim() : formatFilter.trim();
         const nextSort = updates.sort ?? sortOption;
         const nextPage = updates.page ?? 1;
 
@@ -60,10 +61,10 @@ function CatalogControlsInner({
             params.delete('q');
         }
 
-        if (nextSoftware) {
-            params.set('software', nextSoftware);
+        if (nextFormat) {
+            params.set('format', nextFormat);
         } else {
-            params.delete('software');
+            params.delete('format');
         }
 
         if (nextSort !== 'newest') {
@@ -79,30 +80,26 @@ function CatalogControlsInner({
         }
 
         const qs = params.toString();
-        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        const target = qs ? `${pathname}?${qs}` : pathname;
+        const current = searchParams.toString()
+            ? `${pathname}?${searchParams.toString()}`
+            : pathname;
+
+        if (target !== current) {
+            router.replace(target, { scroll: false });
+        }
     };
-
-    useEffect(() => {
-        const currentUrlQ = searchParams.get('q') ?? '';
-        if (queryText === currentUrlQ) return;
-
-        const timer = setTimeout(() => {
-            updateParams({ q: queryText, page: 1 });
-        }, 250);
-
-        return () => clearTimeout(timer);
-          }, [queryText]);
 
     const handleReset = () => {
         setQueryText('');
-        setSoftwareFilter('');
+        setFormatFilter('');
         setSortOption('newest');
         router.replace(pathname, { scroll: false });
     };
 
     const hasActiveFilters =
         queryText.trim().length > 0 ||
-        softwareFilter.trim().length > 0 ||
+        formatFilter.trim().length > 0 ||
         sortOption !== 'newest';
 
     return (
@@ -122,15 +119,21 @@ function CatalogControlsInner({
                             type="text"
                             value={queryText}
                             onChange={(e) => setQueryText(e.target.value)}
-                            placeholder="Name or tag..."
-                            className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3.5 py-2 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors"
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    buildAndPushUrl({ q: queryText, page: 1 });
+                                }
+                            }}
+                            placeholder="Name or tag (Enter)..."
+                            className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3.5 py-2 pr-8 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors"
                         />
                         {queryText && (
                             <button
                                 type="button"
                                 onClick={() => {
                                     setQueryText('');
-                                    updateParams({ q: '', page: 1 });
+                                    buildAndPushUrl({ q: '', page: 1 });
                                 }}
                                 aria-label="Clear search"
                                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400 hover:text-white cursor-pointer"
@@ -143,25 +146,25 @@ function CatalogControlsInner({
 
                 <div className="md:col-span-4">
                     <label
-                        htmlFor="software-filter"
+                        htmlFor="format-filter"
                         className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5"
                     >
-                        Software
+                        Formats
                     </label>
                     <select
-                        id="software-filter"
-                        value={softwareFilter}
+                        id="format-filter"
+                        value={formatFilter}
                         onChange={(e) => {
                             const val = e.target.value;
-                            setSoftwareFilter(val);
-                            updateParams({ software: val, page: 1 });
+                            setFormatFilter(val);
+                            buildAndPushUrl({ format: val, page: 1 });
                         }}
                         className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-white outline-none transition-colors cursor-pointer"
                     >
-                        <option value="">All programs</option>
-                        {availableSoftware.map((sw) => (
-                            <option key={sw} value={sw}>
-                                {sw}
+                        <option value="">All formats</option>
+                        {availableFormats.map((fmt) => (
+                            <option key={fmt} value={fmt}>
+                                {fmt}
                             </option>
                         ))}
                     </select>
@@ -181,7 +184,7 @@ function CatalogControlsInner({
                             onChange={(e) => {
                                 const val = normalizeSort(e.target.value);
                                 setSortOption(val);
-                                updateParams({ sort: val, page: 1 });
+                                buildAndPushUrl({ sort: val, page: 1 });
                             }}
                             className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-white outline-none transition-colors cursor-pointer"
                         >

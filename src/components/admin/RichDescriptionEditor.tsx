@@ -32,6 +32,11 @@ function getStyleForPx(px: number): {
     return { className: '' };
 }
 
+function buildSpanStyle(px: number, lineHeight?: string): string {
+    const lhPart = lineHeight ? ` line-height: ${lineHeight};` : '';
+    return `font-size: ${px}px;${lhPart}`;
+}
+
 function getPxFromSpan(el: HTMLElement): number | null {
     const attr = el.getAttribute('data-fs');
     if (attr) {
@@ -40,7 +45,6 @@ function getPxFromSpan(el: HTMLElement): number | null {
             return parsed;
         }
     }
-
 
     if (el.classList.contains('text-[11px]') || el.classList.contains('text-xs')) return 12;
     if (el.classList.contains('text-lg')) return 18;
@@ -59,8 +63,9 @@ function escapeHtml(str: string): string {
 function markupToEditorHtml(raw: string): string {
     if (!raw) return '';
 
+    const normalized = raw.replace(/\r\n/g, '\n');
     const tokenRegex =
-        /(<span\s+data-fs="\d+"[^>]*>[\s\S]*?<\/span>|<span\s+class="(?:text-xl|text-lg|text-xs|text-[11px])"[^>]*>[\s\S]*?<\/span>|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+        /(<span\s+data-fs="\d+"[^>]*>[\s\S]*?<\/span>|<span\s+class="(?:text-xl|text-lg|text-xs|text-\[11px\])"[^>]*>[\s\S]*?<\/span>|\*\*[^*]+\*\*|\*[^*]+\*)/g;
 
     const convertInline = (text: string): string => {
         return text
@@ -71,8 +76,8 @@ function markupToEditorHtml(raw: string): string {
                 if (fsMatch) {
                     const px = clampFontSize(Number(fsMatch[1]));
                     const { className, lineHeight } = getStyleForPx(px);
-                    const lhStyle = lineHeight ? ` line-height: ${lineHeight};` : '';
-                    return `<span data-fs="${px}" style="font-size: ${px} px;${lhStyle}" class="${className}">${convertInline(fsMatch[2])}</span>`;
+                    const styleAttr = buildSpanStyle(px, lineHeight);
+                    return `<span data-fs="${px}" style="${styleAttr}" class="${className}">${convertInline(fsMatch[2])}</span>`;
                 }
 
                 const legacyMatch = part.match(
@@ -82,8 +87,8 @@ function markupToEditorHtml(raw: string): string {
                     const cls = legacyMatch[1];
                     const px = cls === 'text-xl' ? 20 : cls === 'text-lg' ? 18 : 12;
                     const { className, lineHeight } = getStyleForPx(px);
-                    const lhStyle = lineHeight ? ` line-height: ${lineHeight};` : '';
-                    return `<span data-fs="${px}" style="font-size: ${px} px;${lhStyle}" class="${className}">${convertInline(legacyMatch[2])}</span>`;
+                    const styleAttr = buildSpanStyle(px, lineHeight);
+                    return `<span data-fs="${px}" style="${styleAttr}" class="${className}">${convertInline(legacyMatch[2])}</span>`;
                 }
 
                 if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
@@ -99,7 +104,7 @@ function markupToEditorHtml(raw: string): string {
             .join('');
     };
 
-    return raw
+    return normalized
         .split('\n')
         .map((line) => convertInline(line))
         .join('<br>');
@@ -244,7 +249,6 @@ export default function RichDescriptionEditor({
                 : range.commonAncestorContainer.parentElement;
         const existingSpan = containerEl?.closest<HTMLElement>('span[data-fs]');
 
-
         if (!cleaned) {
             setFontSizeInput('');
             if (existingSpan && el.contains(existingSpan)) {
@@ -379,7 +383,7 @@ export default function RichDescriptionEditor({
                             }}
                             placeholder="px"
                             aria-label="Font size in pixels"
-                            title="Вselect a size from"
+                            title="Select a font size in px"
                             className="w-16 bg-transparent px-2 py-1 text-xs text-neutral-200 placeholder-neutral-500 outline-none"
                         />
                         {fontSizeInput && (

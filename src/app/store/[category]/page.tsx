@@ -17,34 +17,24 @@ interface StorePageProps {
     params: Promise<{ category: string }>;
     searchParams: Promise<{
         q?: string;
+        format?: string;
         software?: string;
         sort?: string;
         page?: string;
     }>;
 }
 
-const FILE_EXTENSIONS = new Set([
-    '.fbx', '.obj', '.ztl', '.blend', '.max', '.ma', '.mb',
-    '.usd', '.usda', '.usdc', '.abc', '.gltf', '.glb', '.dae', '.3ds',
-    'fbx', 'obj', 'ztl', 'blend', 'max', 'ma', 'mb',
-    'usd', 'usda', 'usdc', 'abc', 'gltf', 'glb', 'dae', '3ds',
-]);
-
-function extractProductSoftware(product: {
-    softwareVersion?: string | null;
+function extractProductFormats(product: {
+    formats?: string | null;
+    fileFormat?: string | null;
 }): string[] {
-    const raw = (product.softwareVersion ?? '').trim();
+    const raw = (product.formats || product.fileFormat || '').trim();
     if (!raw) return [];
 
     return raw
-        .split(/[,;/|]+/)
+        .split(/[,;|]+/)
         .map((item) => item.trim())
-        .filter((item) => {
-            if (!item) return false;
-            if (item.startsWith('.')) return false;
-            if (FILE_EXTENSIONS.has(item.toLowerCase())) return false;
-            return true;
-        });
+        .filter(Boolean);
 }
 
 function extractNumbers(rawPrice: string): number[] {
@@ -95,7 +85,9 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
         : 'newest';
 
     const searchQuery = (resolvedSearch.q ?? '').trim().toLowerCase();
-    const softwareFilter = (resolvedSearch.software ?? '').trim().toLowerCase();
+    const formatFilter = (resolvedSearch.format ?? resolvedSearch.software ?? '')
+        .trim()
+        .toLowerCase();
 
     const rawProducts = await prisma.product.findMany({
         where: { categoryId: currentCategory.id },
@@ -125,16 +117,16 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
         },
     });
 
-    const softwareMap = new Map<string, string>();
+    const formatMap = new Map<string, string>();
     for (const product of rawProducts) {
-        for (const item of extractProductSoftware(product)) {
+        for (const item of extractProductFormats(product)) {
             const key = item.toLowerCase();
-            if (!softwareMap.has(key)) {
-                softwareMap.set(key, item);
+            if (!formatMap.has(key)) {
+                formatMap.set(key, item);
             }
         }
     }
-    const availableSoftware = Array.from(softwareMap.values()).sort((a, b) =>
+    const availableFormats = Array.from(formatMap.values()).sort((a, b) =>
         a.localeCompare(b)
     );
 
@@ -149,13 +141,13 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
                 }
             }
 
-            if (softwareFilter) {
-                const productSoftware = extractProductSoftware(product).map((s) =>
-                    s.toLowerCase()
+            if (formatFilter) {
+                const productFormats = extractProductFormats(product).map((f) =>
+                    f.toLowerCase()
                 );
-                const rawSw = (product.softwareVersion ?? '').toLowerCase();
+                const rawFmt = (product.formats || product.fileFormat || '').toLowerCase();
 
-                if (!productSoftware.includes(softwareFilter) && !rawSw.includes(softwareFilter)) {
+                if (!productFormats.includes(formatFilter) && !rawFmt.includes(formatFilter)) {
                     return false;
                 }
             }
@@ -231,8 +223,7 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
                 totalFilteredCount={totalFilteredCount}
                 currentPage={currentPage}
                 totalPages={totalPages}
-                availableSoftware={availableSoftware}
-                key={searchParams.toString()}
+                availableFormats={availableFormats}
             />
             {paginatedProducts.length > 0 ? (
                 <>
@@ -259,13 +250,13 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
                                 no products yet.
                             </>
                         ) : (
-                            'No products found based on the specified search and filter criteria.ы.'
+                            'No products found based on the specified search and filter criteria.'
                         )}
                     </p>
                     <p className="text-neutral-500 text-sm">
                         {rawProducts.length === 0
                             ? 'Add your first product via the admin panel.'
-                            : 'Try changing your search query or program, or resetting the filters.'}
+                            : 'Try changing your search query or format, or resetting the filters.'}
                     </p>
                 </div>
             )}

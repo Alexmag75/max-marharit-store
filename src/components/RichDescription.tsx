@@ -136,8 +136,47 @@ function renderInlineFormattedText(input: string, keyPrefix: string): React.Reac
     });
 }
 
+function isEmptyDescriptionLine(line: string): boolean {
+    return line.replace(/\u00A0/g, ' ').trim() === '';
+}
+
+function renderTextLinesWithSpacing(lines: string[], blockKey: string) {
+    let start = 0;
+    let end = lines.length - 1;
+    while (start <= end && isEmptyDescriptionLine(lines[start])) start++;
+    while (end >= start && isEmptyDescriptionLine(lines[end])) end--;
+
+    if (start > end) return null;
+
+    const trimmedLines = lines.slice(start, end + 1);
+    const elements: React.ReactNode[] = [];
+    let pendingExtraGap = false;
+
+    trimmedLines.forEach((line, i) => {
+        if (isEmptyDescriptionLine(line)) {
+            pendingExtraGap = true;
+            return;
+        }
+
+        const gapClass = pendingExtraGap ? 'mt-4' : 'mt-2.5';
+        pendingExtraGap = false;
+
+        elements.push(
+            <div
+                key={`${blockKey}-ln-${i}`}
+                className={`${i === 0 ? '' : gapClass} leading-relaxed`}
+            >
+                {renderInlineFormattedText(line, `${blockKey}-r-${i}`)}
+            </div>
+        );
+    });
+
+    return elements;
+}
+
 export default function RichDescription({ content }: { content: string }) {
-    const lines = content.split('\n');
+    const normalizedContent = content.replace(/\r\n/g, '\n');
+    const lines = normalizedContent.split('\n');
     const blocks: Array<
         | { type: 'text'; lines: string[] }
         | { type: 'youtube'; videoId: string; rawUrl: string }
@@ -197,7 +236,7 @@ export default function RichDescription({ content }: { content: string }) {
     flushText();
 
     return (
-        <div className="space-y-6 text-neutral-300 text-sm sm:text-base leading-relaxed">
+        <div className="space-y-4 text-neutral-300 text-sm sm:text-base leading-relaxed">
             {blocks.map((block, idx) => {
                 if (block.type === 'youtube') {
                     return (
@@ -218,12 +257,12 @@ export default function RichDescription({ content }: { content: string }) {
                     );
                 }
 
-                const text = block.lines.join('\n').trim();
-                if (!text) return null;
+                const renderedLines = renderTextLinesWithSpacing(block.lines, `blk-${idx}`);
+                if (!renderedLines) return null;
 
                 return (
-                    <div key={`txt-${idx}`} className="whitespace-pre-line">
-                        {renderInlineFormattedText(text, `blk-${idx}`)}
+                    <div key={`txt-${idx}`} className="break-words">
+                        {renderedLines}
                     </div>
                 );
             })}

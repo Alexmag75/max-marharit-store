@@ -5,10 +5,8 @@ import { prisma } from '@/lib/prisma';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
-import CatalogControls, {
-    PaginationBar,
-    SortOption,
-} from '@/components/CatalogControls';
+import CatalogControls, {SortOption} from "@/components/CatalogControls";
+
 
 const PAGE_SIZE = 16;
 const VALID_SORTS: SortOption[] = ['newest', 'oldest', 'price_asc', 'price_desc'];
@@ -17,6 +15,7 @@ interface StorePageProps {
     params: Promise<{ category: string }>;
     searchParams: Promise<{
         q?: string;
+        formats?: string;
         format?: string;
         software?: string;
         sort?: string;
@@ -31,9 +30,29 @@ function extractProductFormats(product: {
     const raw = (product.formats || product.fileFormat || '').trim();
     if (!raw) return [];
 
-    return raw
-        .split(/[,;|]+/)
-        .map((item) => item.trim())
+    let items: string[] = [];
+
+    if (raw.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                items = parsed.map((v) => String(v));
+            }
+        } catch {
+            items = raw.split(/[,;|]+/);
+        }
+    } else {
+        items = raw.split(/[,;|]+/);
+    }
+
+    return items
+        .map((item) =>
+            item
+                .trim()
+                .replace(/^\[+|\]+$/g, '')
+                .replace(/^["']+|["']+$/g, '')
+                .trim()
+        )
         .filter(Boolean);
 }
 
@@ -54,6 +73,10 @@ function parsePriceValue(rawPrice: string, fallbackValue?: number | null): numbe
     if (typeof fallbackValue === 'number' && Number.isFinite(fallbackValue) && fallbackValue > 0) {
         return fallbackValue;
     }
+    return null;
+}
+
+function PaginationBar(props: { currentPage: number, totalPages: number }) {
     return null;
 }
 
@@ -85,9 +108,15 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
         : 'newest';
 
     const searchQuery = (resolvedSearch.q ?? '').trim().toLowerCase();
-    const formatFilter = (resolvedSearch.format ?? resolvedSearch.software ?? '')
-        .trim()
-        .toLowerCase();
+    const selectedFormats = (
+        resolvedSearch.formats ??
+        resolvedSearch.format ??
+        resolvedSearch.software ??
+        ''
+    )
+        .split(',')
+        .map((f) => f.trim().toLowerCase())
+        .filter(Boolean);
 
     const rawProducts = await prisma.product.findMany({
         where: { categoryId: currentCategory.id },
@@ -132,22 +161,25 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
 
     const filteredProducts = rawProducts
         .filter((product) => {
-            if (searchQuery) {
-                const inTitle = product.title.toLowerCase().includes(searchQuery);
-                const inTags = (product.tags ?? '').toLowerCase().includes(searchQuery);
-                const inFormats = (product.formats ?? '').toLowerCase().includes(searchQuery);
-                if (!inTitle && !inTags && !inFormats) {
-                    return false;
-                }
-            }
-
-            if (formatFilter) {
+            if (selectedFormats.length > 0) {
                 const productFormats = extractProductFormats(product).map((f) =>
                     f.toLowerCase()
                 );
                 const rawFmt = (product.formats || product.fileFormat || '').toLowerCase();
 
-                if (!productFormats.includes(formatFilter) && !rawFmt.includes(formatFilter)) {
+                const matchesAny = selectedFormats.some(
+                    (sel) => productFormats.includes(sel) || rawFmt.includes(sel)
+                );
+                if (!matchesAny) {
+                    return false;
+                }
+            }
+
+            if (searchQuery) {
+                const inTitle = product.title.toLowerCase().includes(searchQuery);
+                const inTags = (product.tags ?? '').toLowerCase().includes(searchQuery);
+                const inFormats = (product.formats ?? '').toLowerCase().includes(searchQuery);
+                if (!inTitle && !inTags && !inFormats) {
                     return false;
                 }
             }
@@ -190,8 +222,8 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
 
     return (
         <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-10">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-8 mb-8 border-b border-neutral-800">
-                <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col items-center gap-3 pb-8 mb-8 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-8">
                     {allCategories.map((cat) => {
                         const isActive = cat.slug === currentCategory.slug;
                         return (
@@ -200,13 +232,14 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
                                 href={`/store/${cat.slug}`}
                                 style={
                                     isActive
-                                        ? {
-                                            backgroundColor: 'var(--btn-color, #38BDF8)',
-                                            color: 'var(--btn-text-color, #FFFFFF)',
-                                            borderColor: 'var(--btn-color, #38BDF8)',
-                                        }
+                                        ? { color: 'var(--btn-color, #38BDF8)' }
                                         : undefined
                                 }
+                                className={`font-heading text-sm sm:text-base font-extrabold uppercase tracking-wider transition-colors ${
+                                    isActive
+                                        ? ''
+                                        : 'text-neutral-300 hover:text-white'
+                                }`}
                             >
                                 {cat.title}
                             </Link>

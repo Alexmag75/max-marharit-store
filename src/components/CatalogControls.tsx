@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 export type SortOption = 'newest' | 'oldest' | 'price_asc' | 'price_desc';
@@ -9,6 +9,29 @@ const VALID_SORTS: SortOption[] = ['newest', 'oldest', 'price_asc', 'price_desc'
 
 function normalizeSort(val: string | null): SortOption {
     return VALID_SORTS.includes(val as SortOption) ? (val as SortOption) : 'newest';
+}
+
+function parseFormatsParam(raw: string | null, availableFormats: string[]): string[] {
+    if (!raw) return [];
+    const requested = raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    if (requested.length === 0) return [];
+
+    // Сопоставляем с каноническим написанием из availableFormats
+    const matched: string[] = [];
+    for (const req of requested) {
+        const found = availableFormats.find(
+            (fmt) => fmt.toLowerCase() === req.toLowerCase()
+        );
+        const canonical = found || req;
+        if (!matched.some((m) => m.toLowerCase() === canonical.toLowerCase())) {
+            matched.push(canonical);
+        }
+    }
+    return matched;
 }
 
 interface CatalogControlsProps {
@@ -29,18 +52,59 @@ export default function CatalogControls({
     const searchParams = useSearchParams();
 
     const [queryText, setQueryText] = useState(searchParams.get('q') ?? '');
-    const [formatFilter, setFormatFilter] = useState(searchParams.get('format') ?? '');
+    const [selectedFormats, setSelectedFormats] = useState<string[]>(() =>
+        parseFormatsParam(
+            searchParams.get('formats') ?? searchParams.get('format') ?? searchParams.get('software'),
+            availableFormats
+        )
+    );
     const [sortOption, setSortOption] = useState(normalizeSort(searchParams.get('sort')));
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+
+    const dropdownRef = useRef<HTMLDivElement | null>(null);
+    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         setQueryText(searchParams.get('q') ?? '');
-        setFormatFilter(searchParams.get('format') ?? '');
+        setSelectedFormats(
+            parseFormatsParam(
+                searchParams.get('formats') ?? searchParams.get('format') ?? searchParams.get('software'),
+                availableFormats
+            )
+        );
         setSortOption(normalizeSort(searchParams.get('sort')));
-    }, [searchParams]);
+    }, [searchParams, availableFormats]);
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                setDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (searchDebounceRef.current) {
+                clearTimeout(searchDebounceRef.current);
+            }
+        };
+    }, []);
+
+    // Если выбраны все доступные форматы или ничего не выбрано — считаем, что активен режим ALL
+    const allSelected =
+        selectedFormats.length === 0 ||
+        (availableFormats.length > 0 && selectedFormats.length === availableFormats.length);
+
+    const formatsSummaryText = allSelected
+        ? 'ALL'
+        : selectedFormats.join(', ');
 
     const buildAndPushUrl = (updates: {
         q?: string;
-        format?: string;
+        formats?: string[];
         sort?: SortOption;
         page?: number;
     }) => {
@@ -48,10 +112,10 @@ export default function CatalogControls({
         params.delete('price');
         params.delete('priceMode');
         params.delete('software');
+        params.delete('format');
 
         const nextQ = updates.q !== undefined ? updates.q.trim() : queryText.trim();
-        const nextFormat =
-            updates.format !== undefined ? updates.format.trim() : formatFilter.trim();
+        const nextFormats = updates.formats !== undefined ? updates.formats : selectedFormats;
         const nextSort = updates.sort ?? sortOption;
         const nextPage = updates.page ?? 1;
 
@@ -61,10 +125,14 @@ export default function CatalogControls({
             params.delete('q');
         }
 
-        if (nextFormat) {
-            params.set('format', nextFormat);
+        const isAllNow =
+            nextFormats.length === 0 ||
+            (availableFormats.length > 0 && nextFormats.length === availableFormats.length);
+
+        if (!isAllNow && nextFormats.length > 0) {
+            params.set('formats', nextFormats.join(','));
         } else {
-            params.delete('format');
+            params.delete('formats');
         }
 
         if (nextSort !== 'newest') {
@@ -90,22 +158,72 @@ export default function CatalogControls({
         }
     };
 
+    const handleToggleAll = () => {
+        // Клик по ALL включает режим "все форматы" (сбрасывает точечный выбор)
+        setSelectedFormats([]);
+        buildAndPushUrl({ formats: [], page: 1 });
+    };
+
+    const handleToggleFormat = (fmt: string) => {
+        const exists = selectedFormats.some(
+            (item) => item.toLowerCase() === fmt.toLowerCase()
+        );
+
+        let nextList: string[];
+        if (allSelected) {
+            // Если был выбран ALL — при клике на конкретный формат ALL отключается и выбирается этот формат
+            nextList = [fmt];
+        } else if (exists) {
+            nextList = selectedFormats.filter(
+                (item) => item.toLowerCase() !== fmt.toLowerCase()
+            );
+        } else {
+            nextList = [...selectedFormats, fmt];
+        }
+
+        // Если в итоге выбраны все форматы — нормализуем в [] (что отобразится как ALL)
+        if (availableFormats.length > 0 && nextList.length === availableFormats.length) {
+            nextList = [];
+        }
+
+        setSelectedFormats(nextList);
+        buildAndPushUrl({ formats: nextList, page: 1 });
+    };
+
+    const scheduleSearchUpdate = (nextValue: string) => {
+        if (searchDebounceRef.current) {
+            clearTimeout(searchDebounceRef.current);
+        }
+        searchDebounceRef.current = setTimeout(() => {
+            buildAndPushUrl({ q: nextValue, page: 1 });
+        }, 200);
+    };
+
+    const flushSearchImmediate = (nextValue: string) => {
+        if (searchDebounceRef.current) {
+            clearTimeout(searchDebounceRef.current);
+        }
+        buildAndPushUrl({ q: nextValue, page: 1 });
+    };
+
     const handleReset = () => {
+        if (searchDebounceRef.current) {
+            clearTimeout(searchDebounceRef.current);
+        }
         setQueryText('');
-        setFormatFilter('');
+        setSelectedFormats([]);
         setSortOption('newest');
         router.replace(pathname, { scroll: false });
     };
 
     const hasActiveFilters =
         queryText.trim().length > 0 ||
-        formatFilter.trim().length > 0 ||
+        !allSelected ||
         sortOption !== 'newest';
 
     return (
         <div className="space-y-6 mb-8">
             <div className="bg-[#1A1A1E] border border-neutral-800 rounded-xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-
                 <div className="md:col-span-4">
                     <label
                         htmlFor="product-search"
@@ -114,27 +232,45 @@ export default function CatalogControls({
                         Search by name and tags
                     </label>
                     <div className="relative">
+                        <svg
+                            className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            viewBox="0 0 24 24"
+                        >
+                            <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z"
+                            />
+                        </svg>
                         <input
                             id="product-search"
                             type="text"
                             value={queryText}
-                            onChange={(e) => setQueryText(e.target.value)}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setQueryText(val);
+                                scheduleSearchUpdate(val);
+                            }}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                     e.preventDefault();
-                                    buildAndPushUrl({ q: queryText, page: 1 });
+                                    flushSearchImmediate(queryText);
                                 }
                             }}
-                            placeholder="Name or tag (Enter)..."
-                            className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3.5 py-2 pr-8 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors"
+                            placeholder="Search by name or tag..."
+                            className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md pl-9 pr-8 py-2 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors"
                         />
                         {queryText && (
                             <button
                                 type="button"
                                 onClick={() => {
                                     setQueryText('');
-                                    buildAndPushUrl({ q: '', page: 1 });
+                                    flushSearchImmediate('');
                                 }}
+                                title="Clear search"
                                 aria-label="Clear search"
                                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400 hover:text-white cursor-pointer"
                             >
@@ -144,30 +280,72 @@ export default function CatalogControls({
                     </div>
                 </div>
 
-                <div className="md:col-span-4">
-                    <label
-                        htmlFor="format-filter"
-                        className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5"
-                    >
+                <div className="md:col-span-4" ref={dropdownRef}>
+                    <span className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5">
                         Formats
-                    </label>
-                    <select
-                        id="format-filter"
-                        value={formatFilter}
-                        onChange={(e) => {
-                            const val = e.target.value;
-                            setFormatFilter(val);
-                            buildAndPushUrl({ format: val, page: 1 });
-                        }}
-                        className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-white outline-none transition-colors cursor-pointer"
-                    >
-                        <option value="">All formats</option>
-                        {availableFormats.map((fmt) => (
-                            <option key={fmt} value={fmt}>
-                                {fmt}
-                            </option>
-                        ))}
-                    </select>
+                    </span>
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setDropdownOpen((prev) => !prev)}
+                            className="w-full bg-[#121215] border border-neutral-700 hover:border-neutral-600 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-white outline-none transition-colors cursor-pointer flex items-center justify-between gap-2 text-left"
+                        >
+                            <span className="truncate">{formatsSummaryText}</span>
+                            <svg
+                                className={`w-4 h-4 text-neutral-400 shrink-0 transition-transform ${
+                                    dropdownOpen ? 'rotate-180' : ''
+                                }`}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                                viewBox="0 0 24 24"
+                            >
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+
+                        {dropdownOpen && (
+                            <div className="absolute z-30 mt-1.5 w-full max-h-64 overflow-y-auto bg-[#1A1A1E] border border-neutral-700 rounded-md shadow-xl py-1.5">
+                                <label className="flex items-center gap-2.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-neutral-800/80 cursor-pointer border-b border-neutral-800">
+                                    <input
+                                        type="checkbox"
+                                        checked={allSelected}
+                                        onChange={handleToggleAll}
+                                        className="w-4 h-4 rounded accent-[var(--btn-color,#38BDF8)] cursor-pointer"
+                                    />
+                                    <span>ALL</span>
+                                </label>
+
+                                {availableFormats.length > 0 ? (
+                                    availableFormats.map((fmt) => {
+                                        const isChecked =
+                                            !allSelected &&
+                                            selectedFormats.some(
+                                                (item) => item.toLowerCase() === fmt.toLowerCase()
+                                            );
+                                        return (
+                                            <label
+                                                key={fmt}
+                                                className="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-200 hover:bg-neutral-800/70 cursor-pointer"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => handleToggleFormat(fmt)}
+                                                    className="w-4 h-4 rounded accent-[var(--btn-color,#38BDF8)] cursor-pointer"
+                                                />
+                                                <span className="truncate">{fmt}</span>
+                                            </label>
+                                        );
+                                    })
+                                ) : (
+                                    <div className="px-3 py-2 text-xs text-neutral-500">
+                                        No formats available
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 <div className="md:col-span-4 flex items-end gap-2">
@@ -176,7 +354,7 @@ export default function CatalogControls({
                             htmlFor="catalog-sort"
                             className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5"
                         >
-                            Sorting
+                            FILTER
                         </label>
                         <select
                             id="catalog-sort"
@@ -219,78 +397,5 @@ export default function CatalogControls({
                 )}
             </div>
         </div>
-    );
-}
-
-export function PaginationBar({
-                                  currentPage,
-                                  totalPages,
-                              }: {
-    currentPage: number;
-    totalPages: number;
-}) {
-    const router = useRouter();
-    const pathname = usePathname();
-    const searchParams = useSearchParams();
-
-    if (totalPages <= 1) return null;
-
-    const goToPage = (page: number) => {
-        const safePage = Math.max(1, Math.min(totalPages, page));
-        const params = new URLSearchParams(searchParams.toString());
-        if (safePage > 1) {
-            params.set('page', String(safePage));
-        } else {
-            params.delete('page');
-        }
-        const qs = params.toString();
-        router.push(qs ? `${pathname}?${qs}` : pathname);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-
-    const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
-
-    return (
-        <nav
-            aria-label="Product pagination"
-            className="mt-10 pt-6 border-t border-neutral-800 flex flex-wrap items-center justify-center gap-2"
-        >
-            <button
-                type="button"
-                onClick={() => goToPage(currentPage - 1)}
-                disabled={currentPage <= 1}
-                className="px-3.5 py-2 rounded-md bg-[#1A1A1E] border border-neutral-800 hover:border-[var(--btn-color,#38BDF8)] disabled:opacity-35 disabled:pointer-events-none text-xs font-bold uppercase tracking-wider text-neutral-200 transition-colors cursor-pointer"
-            >
-                ← Back
-            </button>
-
-            {pages.map((p) => {
-                const isCurrent = p === currentPage;
-                return (
-                    <button
-                        key={p}
-                        type="button"
-                        onClick={() => goToPage(p)}
-                        aria-current={isCurrent ? 'page' : undefined}
-                        className={`min-w-[38px] px-3 py-2 rounded-md text-xs font-extrabold tracking-wider transition-colors cursor-pointer ${
-                            isCurrent
-                                ? 'bg-[var(--btn-color,#38BDF8)] text-black shadow-md shadow-[var(--btn-color,#38BDF8)]/20'
-                                : 'bg-[#1A1A1E] border border-neutral-800 text-neutral-300 hover:border-neutral-600 hover:text-white'
-                        }`}
-                    >
-                        {p}
-                    </button>
-                );
-            })}
-
-            <button
-                type="button"
-                onClick={() => goToPage(currentPage + 1)}
-                disabled={currentPage >= totalPages}
-                className="px-3.5 py-2 rounded-md bg-[#1A1A1E] border border-neutral-800 hover:border-[var(--btn-color,#38BDF8)] disabled:opacity-35 disabled:pointer-events-none text-xs font-bold uppercase tracking-wider text-neutral-200 transition-colors cursor-pointer"
-            >
-                Forward →
-            </button>
-        </nav>
     );
 }

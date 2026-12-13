@@ -9,42 +9,8 @@ export interface FooterLinkItem {
     label: string;
     url: string;
     iconUrl: string | null;
-    source: 'contact' | 'about';
+    source: 'contact';
 }
-
-const PLATFORM_LABELS: Record<string, string> = {
-    linkedin: 'LinkedIn',
-    youtube: 'YouTube',
-    artstation: 'ArtStation',
-    instagram: 'Instagram',
-};
-
-const FALLBACK_LINKS: FooterLinkItem[] = [
-    {
-        key: 'fallback-artstation',
-        platform: 'artstation',
-        label: 'ArtStation',
-        url: 'https://www.artstation.com/',
-        iconUrl: null,
-        source: 'about',
-    },
-    {
-        key: 'fallback-gumroad',
-        platform: 'gumroad',
-        label: 'Gumroad',
-        url: 'https://gumroad.com',
-        iconUrl: null,
-        source: 'contact',
-    },
-    {
-        key: 'fallback-instagram',
-        platform: 'instagram',
-        label: 'Instagram',
-        url: 'https://instagram.com',
-        iconUrl: null,
-        source: 'contact',
-    },
-];
 
 function normalizeUrl(rawUrl: string): string {
     return rawUrl
@@ -54,22 +20,16 @@ function normalizeUrl(rawUrl: string): string {
         .replace(/\/+$/, '');
 }
 
-function formatSocialLabel(platform: string, label?: string | null): string {
-    const cleanLabel = label?.trim();
-    if (cleanLabel) return cleanLabel;
-
-    const normalizedPlatform = platform.trim().toLowerCase();
-    return PLATFORM_LABELS[normalizedPlatform] || platform.trim() || 'Link';
-}
-
 function deduplicateLinks(items: FooterLinkItem[]): FooterLinkItem[] {
     const seenUrls = new Set<string>();
     const result: FooterLinkItem[] = [];
 
     for (const item of items) {
         const cleanUrl = item.url?.trim();
-        const cleanLabel = item.label?.trim();
-        if (!cleanUrl || !cleanLabel) continue;
+        const cleanLabel = item.label?.trim() || 'Link';
+        const cleanIcon = item.iconUrl?.trim() || null;
+
+        if (!cleanUrl || !cleanIcon) continue;
 
         const key = normalizeUrl(cleanUrl);
         if (!key || seenUrls.has(key)) continue;
@@ -79,7 +39,7 @@ function deduplicateLinks(items: FooterLinkItem[]): FooterLinkItem[] {
             ...item,
             label: cleanLabel,
             url: cleanUrl,
-            iconUrl: item.iconUrl?.trim() || null,
+            iconUrl: cleanIcon,
         });
     }
 
@@ -91,47 +51,29 @@ const getCachedFooterLinks = unstable_cache(
         const candidates: FooterLinkItem[] = [];
 
         try {
-            const [contactSocials, aboutPage] = await Promise.all([
-                prisma.contactSocialLink.findMany({
-                    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-                }),
-                prisma.aboutPage.findUnique({
-                    where: { id: 1 },
-                    select: { portfolioUrl: true, portfolioLbl: true },
-                }),
-            ]);
+            const contactSocials = await prisma.contactSocialLink.findMany({
+                orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            });
 
             for (const social of contactSocials) {
-                if (social.url?.trim()) {
+                if (social.url?.trim() && social.iconUrl?.trim()) {
                     candidates.push({
                         key: `contact-${social.id}`,
                         platform: social.platform || 'custom',
-                        label: formatSocialLabel(social.platform, social.label),
+                        label: social.label?.trim() || social.platform?.trim() || 'Link',
                         url: social.url.trim(),
-                        iconUrl: social.iconUrl ?? null,
+                        iconUrl: social.iconUrl.trim(),
                         source: 'contact',
                     });
                 }
             }
-
-            if (aboutPage?.portfolioUrl?.trim()) {
-                candidates.push({
-                    key: 'about-portfolio',
-                    platform: 'artstation',
-                    label: aboutPage.portfolioLbl?.trim() || 'Portfolio',
-                    url: aboutPage.portfolioUrl.trim(),
-                    iconUrl: null,
-                    source: 'about',
-                });
-            }
         } catch {
-
+            return [];
         }
 
-        const uniqueLinks = deduplicateLinks(candidates);
-        return uniqueLinks.length > 0 ? uniqueLinks : FALLBACK_LINKS;
+        return deduplicateLinks(candidates);
     },
-    ['footer-links-v2'],
+    ['footer-links-v3'],
     {
         tags: ['footer-links'],
         revalidate: 3600,
@@ -164,25 +106,26 @@ export default async function Footer() {
                     </nav>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5">
-                    {links.map((item) => (
-                        <a
-                            key={item.key}
-                            href={item.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={item.label}
-                            title={item.label}
-                            className="inline-flex items-center justify-center rounded-md hover:opacity-85 transition-opacity"
-                        >
-                            <SocialTechIcon
-                                platform={item.platform}
-                                iconUrl={item.iconUrl}
-                                size={36}
-                            />
-                        </a>
-                    ))}
-                </div>
+                {links.length > 0 && (
+                    <div className="flex items-center gap-3">
+                        {links.map((item) => (
+                            <a
+                                key={item.key}
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={item.label}
+                                className="group inline-flex items-center justify-center"
+                            >
+                                <SocialTechIcon
+                                    label={item.label}
+                                    iconUrl={item.iconUrl}
+                                    size={36}
+                                />
+                            </a>
+                        ))}
+                    </div>
+                )}
             </div>
         </footer>
     );

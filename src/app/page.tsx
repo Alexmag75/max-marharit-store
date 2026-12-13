@@ -44,10 +44,7 @@ export default function Home() {
             <Header />
 
             <main className="flex-1 max-w-[1560px] w-full mx-auto px-6 py-10 flex flex-col justify-center">
-                <div className="mb-8">
-                    <p className="text-xs uppercase tracking-widest font-bold mb-2"  style={{ color: 'var(--btn-color, #38BDF8)' }}>
-                        3D Assets · Kitbashes · Tutorials
-                    </p>
+                <div className="mb-8 text-center">
                     <h1 className="font-heading text-3xl sm:text-5xl font-extrabold tracking-tight uppercase">
                         Max Marharit Store
                     </h1>

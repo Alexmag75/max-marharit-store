@@ -89,7 +89,6 @@ export default function ContactView({ data }: { data: ContactPageData }) {
                                 className="group inline-flex"
                             >
                                 <SocialTechIcon
-                                    platform={item.platform}
                                     iconUrl={item.iconUrl}
                                     size={54}
                                 />

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ContactPageData, ContactSocialItem } from '@/components/ContactView';
-import SocialTechIcon, { SOCIAL_PLATFORMS } from '@/components/SocialTechIcon';
+import SocialTechIcon from '@/components/SocialTechIcon';
 
 export default function ContactEditor() {
     const router = useRouter();
@@ -15,19 +15,16 @@ export default function ContactEditor() {
         socials: [],
     });
 
-    const [newPlatform, setNewPlatform] = useState<string>('artstation');
     const [newLabel, setNewLabel] = useState<string>('');
     const [newUrl, setNewUrl] = useState<string>('');
     const [newIconUrl, setNewIconUrl] = useState<string>('');
 
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editDraft, setEditDraft] = useState<{
-        platform: string;
         label: string;
         url: string;
         iconUrl: string;
     }>({
-        platform: 'custom',
         label: '',
         url: '',
         iconUrl: '',
@@ -73,13 +70,12 @@ export default function ContactEditor() {
             body: fd,
         });
         const data = await res.json().catch(() => null);
-        if (res.ok && typeof data?.iconUrl === 'string' && data.iconUrl) {
-            return data.iconUrl;
+        if (res.ok && typeof data?.iconUrl === 'string' && data.iconUrl.trim()) {
+            return data.iconUrl.trim();
         }
         setStatusMessage(data?.error || 'Error loading icon.');
         return null;
     };
-
 
     const handleSaveMain = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -116,7 +112,6 @@ export default function ContactEditor() {
             const url = await uploadSocialIconFile(file);
             if (url) {
                 setNewIconUrl(url);
-                setNewPlatform('custom');
                 setStatusMessage('Icon uploaded.');
             }
         } finally {
@@ -133,7 +128,7 @@ export default function ContactEditor() {
         try {
             const url = await uploadSocialIconFile(file);
             if (url) {
-                setEditDraft((prev) => ({ ...prev, iconUrl: url, platform: 'custom' }));
+                setEditDraft((prev) => ({ ...prev, iconUrl: url }));
                 setStatusMessage('New icon uploaded.');
             }
         } finally {
@@ -149,14 +144,13 @@ export default function ContactEditor() {
         setStatusMessage(null);
 
         const cleanIconUrl = newIconUrl.trim();
-        const resolvedPlatform = cleanIconUrl ? 'custom' : newPlatform;
 
         try {
             const res = await fetch('/api/contact/socials', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    platform: resolvedPlatform,
+                    platform: 'custom',
                     label: newLabel.trim(),
                     url: newUrl.trim(),
                     iconUrl: cleanIconUrl,
@@ -183,7 +177,6 @@ export default function ContactEditor() {
     const startEditing = (item: ContactSocialItem) => {
         setEditingId(item.id);
         setEditDraft({
-            platform: item.platform || 'custom',
             label: item.label || '',
             url: item.url || '',
             iconUrl: item.iconUrl || '',
@@ -204,7 +197,7 @@ export default function ContactEditor() {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                platform: cleanIconUrl ? 'custom' : editDraft.platform,
+                platform: 'custom',
                 label: editDraft.label.trim(),
                 url: editDraft.url.trim(),
                 iconUrl: cleanIconUrl,
@@ -355,19 +348,20 @@ export default function ContactEditor() {
                         Social Media
                     </h3>
                     <p className="text-xs text-neutral-400 mt-1">
-                        Enter the name of the social network, upload an icon image (or select from the list) and add a link.
+                        Enter the name of the social network, upload an icon image and add a link.
                     </p>
                 </div>
 
                 <form onSubmit={handleAddSocial} className="space-y-4 rounded-lg bg-[#121216] border border-neutral-800 p-4">
                     <div className="flex flex-wrap items-center gap-4">
-                        <div className="shrink-0">
-                            <SocialTechIcon
-                                platform={newIconUrl ? 'custom' : newPlatform}
-                                iconUrl={newIconUrl || null}
-                                size={54}
-                            />
-                        </div>
+                        {newIconUrl && (
+                            <div className="shrink-0">
+                                <SocialTechIcon
+                                    iconUrl={newIconUrl}
+                                    size={48}
+                                />
+                            </div>
+                        )}
 
                         <div className="flex-1 min-w-[180px]">
                             <label className="block text-xs uppercase tracking-wider text-neutral-400 mb-1">
@@ -397,56 +391,37 @@ export default function ContactEditor() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-xs uppercase tracking-wider text-neutral-400 mb-1">
-                                Icon preset
-                            </label>
-                            <select
-                                value={newPlatform}
-                                onChange={(e) => setNewPlatform(e.target.value)}
-                                className="w-full rounded-lg bg-[#111115] border border-neutral-700 px-3.5 py-2 text-sm text-white"
-                            >
-                                {SOCIAL_PLATFORMS.map((p) => (
-                                    <option key={p.value} value={p.value}>
-                                        {p.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-xs uppercase tracking-wider text-neutral-400 mb-1">
-                                Icon image (file or path)
-                            </label>
-                            <div className="flex items-center gap-2">
+                    <div>
+                        <label className="block text-xs uppercase tracking-wider text-neutral-400 mb-1">
+                            Icon image (file or path)
+                        </label>
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="text"
+                                value={newIconUrl}
+                                onChange={(e) => setNewIconUrl(e.target.value)}
+                                placeholder="/uploads/... or image URL"
+                                className="flex-1 min-w-0 rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
+                            />
+                            <label className="px-3.5 py-2 rounded-lg bg-[#24242C] hover:bg-neutral-700 border border-neutral-700 text-xs font-semibold uppercase tracking-wider cursor-pointer shrink-0">
+                                {uploadingNew ? '...' : 'Download'}
                                 <input
-                                    type="text"
-                                    value={newIconUrl}
-                                    onChange={(e) => setNewIconUrl(e.target.value)}
-                                    placeholder="/uploads/... or image URL"
-                                    className="flex-1 min-w-0 rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleUploadNewIcon}
+                                    className="hidden"
                                 />
-                                <label className="px-3.5 py-2 rounded-lg bg-[#24242C] hover:bg-neutral-700 border border-neutral-700 text-xs font-semibold uppercase tracking-wider cursor-pointer shrink-0">
-                                    {uploadingNew ? '...' : 'Download'}
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={handleUploadNewIcon}
-                                        className="hidden"
-                                    />
-                                </label>
-                                {newIconUrl && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setNewIconUrl('')}
-                                        className="px-2.5 py-2 rounded-lg bg-[#22222A] hover:bg-neutral-700 text-xs text-neutral-300 cursor-pointer shrink-0"
-                                        title="Clear icon"
-                                    >
-                                        ✕
-                                    </button>
-                                )}
-                            </div>
+                            </label>
+                            {newIconUrl && (
+                                <button
+                                    type="button"
+                                    onClick={() => setNewIconUrl('')}
+                                    className="px-2.5 py-2 rounded-lg bg-[#22222A] hover:bg-neutral-700 text-xs text-neutral-300 cursor-pointer shrink-0"
+                                    title="Clear icon"
+                                >
+                                    ✕
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -461,159 +436,159 @@ export default function ContactEditor() {
                     </div>
                 </form>
 
-                <div className="space-y-2.5 pt-2">
-                    {form.socials.map((item, idx) => {
-                        const isEditing = editingId === item.id;
+                {form.socials.length > 0 && (
+                    <div className="space-y-2.5 pt-2">
+                        {form.socials.map((item, idx) => {
+                            const isEditing = editingId === item.id;
 
-                        if (isEditing) {
+                            if (isEditing) {
+                                return (
+                                    <div
+                                        key={item.id}
+                                        className="space-y-3 rounded-lg bg-[#121216] border border-neutral-700 p-4"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <SocialTechIcon
+                                                iconUrl={editDraft.iconUrl || null}
+                                                size={42}
+                                            />
+                                            <span className="text-xs font-bold uppercase tracking-wider text-neutral-300">
+                                                Editing a social network profile
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-[11px] uppercase tracking-wider text-neutral-400 mb-1">
+                                                    Name
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={editDraft.label}
+                                                    onChange={(e) =>
+                                                        setEditDraft((prev) => ({ ...prev, label: e.target.value }))
+                                                    }
+                                                    className="w-full rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] uppercase tracking-wider text-neutral-400 mb-1">
+                                                    URL
+                                                </label>
+                                                <input
+                                                    type="url"
+                                                    required
+                                                    value={editDraft.url}
+                                                    onChange={(e) =>
+                                                        setEditDraft((prev) => ({ ...prev, url: e.target.value }))
+                                                    }
+                                                    className="w-full rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={editDraft.iconUrl}
+                                                onChange={(e) =>
+                                                    setEditDraft((prev) => ({ ...prev, iconUrl: e.target.value }))
+                                                }
+                                                placeholder="/uploads/... or image URL"
+                                                className="flex-1 min-w-[200px] rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
+                                            />
+                                            <label className="px-3.5 py-2 rounded-lg bg-[#24242C] hover:bg-neutral-700 border border-neutral-700 text-xs font-semibold uppercase tracking-wider cursor-pointer">
+                                                {uploadingEdit ? '...' : 'Upload icon'}
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={handleUploadEditIcon}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                        </div>
+
+                                        <div className="flex items-center justify-end gap-2 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={cancelEditing}
+                                                className="px-3.5 py-1.5 rounded-lg bg-[#22222A] hover:bg-neutral-700 text-xs text-neutral-300 cursor-pointer"
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={uploadingEdit}
+                                                onClick={() => handleSaveEdit(item.id)}
+                                                className="btn-primary-custom px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                                            >
+                                                Save
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            }
+
                             return (
                                 <div
                                     key={item.id}
-                                    className="space-y-3 rounded-lg bg-[#121216] border border-neutral-700 p-4"
+                                    className="flex items-center justify-between gap-3 rounded-lg bg-[#121216] border border-neutral-800 px-4 py-2.5"
                                 >
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-3.5 min-w-0">
                                         <SocialTechIcon
-                                            platform={editDraft.iconUrl ? 'custom' : editDraft.platform}
-                                            iconUrl={editDraft.iconUrl || null}
+                                            iconUrl={item.iconUrl}
                                             size={42}
                                         />
-                                        <span className="text-xs font-bold uppercase tracking-wider text-neutral-300">
-                                            Editing a social network profile
-                                        </span>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <div>
-                                            <label className="block text-[11px] uppercase tracking-wider text-neutral-400 mb-1">
-                                                Name
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={editDraft.label}
-                                                onChange={(e) =>
-                                                    setEditDraft((prev) => ({ ...prev, label: e.target.value }))
-                                                }
-                                                className="w-full rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block text-[11px] uppercase tracking-wider text-neutral-400 mb-1">
-                                                URL
-                                            </label>
-                                            <input
-                                                type="url"
-                                                required
-                                                value={editDraft.url}
-                                                onChange={(e) =>
-                                                    setEditDraft((prev) => ({ ...prev, url: e.target.value }))
-                                                }
-                                                className="w-full rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
-                                            />
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-bold uppercase tracking-wider text-white">
+                                                {item.label || item.platform}
+                                            </p>
+                                            <p className="text-xs text-neutral-400 truncate">{item.url}</p>
                                         </div>
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <input
-                                            type="text"
-                                            value={editDraft.iconUrl}
-                                            onChange={(e) =>
-                                                setEditDraft((prev) => ({ ...prev, iconUrl: e.target.value }))
-                                            }
-                                            placeholder="/uploads/... or image URL"
-                                            className="flex-1 min-w-[200px] rounded-lg bg-[#111115] border border-neutral-700 px-3 py-2 text-sm text-white"
-                                        />
-                                        <label className="px-3.5 py-2 rounded-lg bg-[#24242C] hover:bg-neutral-700 border border-neutral-700 text-xs font-semibold uppercase tracking-wider cursor-pointer">
-                                            {uploadingEdit ? '...' : 'Upload icon'}
-                                            <input
-                                                type="file"
-                                                accept="image/*"
-                                                onChange={handleUploadEditIcon}
-                                                className="hidden"
-                                            />
-                                        </label>
-                                    </div>
-
-                                    <div className="flex items-center justify-end gap-2 pt-1">
+                                    <div className="flex items-center gap-1.5 shrink-0">
                                         <button
                                             type="button"
-                                            onClick={cancelEditing}
-                                            className="px-3.5 py-1.5 rounded-lg bg-[#22222A] hover:bg-neutral-700 text-xs text-neutral-300 cursor-pointer"
+                                            onClick={() => startEditing(item)}
+                                            className="px-2.5 py-1 rounded bg-[#22222A] hover:bg-neutral-700 text-xs text-neutral-200 cursor-pointer"
+                                            title="Edit"
                                         >
-                                            Cancel
+                                            ✎
                                         </button>
                                         <button
                                             type="button"
-                                            disabled={uploadingEdit}
-                                            onClick={() => handleSaveEdit(item.id)}
-                                            className="btn-primary-custom px-4 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                                            disabled={idx === 0}
+                                            onClick={() => handleMoveSocial(idx, -1)}
+                                            className="px-2 py-1 rounded bg-[#22222A] text-xs disabled:opacity-30 cursor-pointer"
+                                            title="Left"
                                         >
-                                            Save
+                                            ←
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={idx === form.socials.length - 1}
+                                            onClick={() => handleMoveSocial(idx, 1)}
+                                            className="px-2 py-1 rounded bg-[#22222A] text-xs disabled:opacity-30 cursor-pointer"
+                                            title="Right"
+                                        >
+                                            →
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeleteSocial(item.id)}
+                                            className="px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-900 text-red-200 text-xs cursor-pointer"
+                                            title="Delete"
+                                        >
+                                            ✕
                                         </button>
                                     </div>
                                 </div>
                             );
-                        }
-
-                        return (
-                            <div
-                                key={item.id}
-                                className="flex items-center justify-between gap-3 rounded-lg bg-[#121216] border border-neutral-800 px-4 py-2.5"
-                            >
-                                <div className="flex items-center gap-3.5 min-w-0">
-                                    <SocialTechIcon
-                                        platform={item.platform}
-                                        iconUrl={item.iconUrl}
-                                        size={42}
-                                    />
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-bold uppercase tracking-wider text-white">
-                                            {item.label || item.platform}
-                                        </p>
-                                        <p className="text-xs text-neutral-400 truncate">{item.url}</p>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => startEditing(item)}
-                                        className="px-2.5 py-1 rounded bg-[#22222A] hover:bg-neutral-700 text-xs text-neutral-200 cursor-pointer"
-                                        title="Edit"
-                                    >
-                                        ✎
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={idx === 0}
-                                        onClick={() => handleMoveSocial(idx, -1)}
-                                        className="px-2 py-1 rounded bg-[#22222A] text-xs disabled:opacity-30 cursor-pointer"
-                                        title="Left"
-                                    >
-                                        ←
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={idx === form.socials.length - 1}
-                                        onClick={() => handleMoveSocial(idx, 1)}
-                                        className="px-2 py-1 rounded bg-[#22222A] text-xs disabled:opacity-30 cursor-pointer"
-                                        title="Right"
-                                    >
-                                        →
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDeleteSocial(item.id)}
-                                        className="px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-900 text-red-200 text-xs cursor-pointer"
-                                        title="Delete"
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     );

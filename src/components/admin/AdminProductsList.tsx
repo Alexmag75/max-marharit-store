@@ -134,7 +134,7 @@ export default function AdminProductsList({
                             type="text"
                             value={searchQuery}
                             onChange={(e) => handleSearchChange(e.target.value)}
-                            placeholder="Search by product name..."
+                            placeholder="Type..."
                             className="w-full bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md pl-9 pr-8 py-2 text-sm text-white placeholder-neutral-500 outline-none"
                         />
                         {searchQuery && (

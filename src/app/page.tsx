@@ -12,6 +12,7 @@ const LEGACY_CATEGORY_IMAGES: Record<string, string> = {
 
 function getDesktopColumns(count: number): number {
     if (count <= 4) return 4;
+    if (count === 5) return 5;
     return Math.min(5, Math.ceil(count / 2));
 }
 
@@ -25,7 +26,7 @@ async function HomeCategories() {
     });
 
     const cols = getDesktopColumns(categories.length);
-    const gapPx = 28; // lg:gap-7 = 1.75rem = 28px
+    const gapPx = 28;
     const desktopWidth = `calc((100% - ${(cols - 1) * gapPx}px) / ${cols})`;
 
     return (

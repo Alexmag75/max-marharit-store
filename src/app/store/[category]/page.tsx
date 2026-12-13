@@ -5,22 +5,23 @@ import { prisma } from '@/lib/prisma';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
-import CatalogControls, {SortOption} from "@/components/CatalogControls";
-
+import CatalogControls, { SortOption } from '@/components/CatalogControls';
 
 const PAGE_SIZE = 16;
 const VALID_SORTS: SortOption[] = ['newest', 'oldest', 'price_asc', 'price_desc'];
 
+type StoreSearchParams = {
+    q?: string;
+    formats?: string;
+    format?: string;
+    software?: string;
+    sort?: string;
+    page?: string;
+};
+
 interface StorePageProps {
     params: Promise<{ category: string }>;
-    searchParams: Promise<{
-        q?: string;
-        formats?: string;
-        format?: string;
-        software?: string;
-        sort?: string;
-        page?: string;
-    }>;
+    searchParams: Promise<StoreSearchParams>;
 }
 
 function extractProductFormats(product: {
@@ -76,8 +77,130 @@ function parsePriceValue(rawPrice: string, fallbackValue?: number | null): numbe
     return null;
 }
 
-function PaginationBar(props: { currentPage: number, totalPages: number }) {
-    return null;
+function buildPageHref(page: number, resolvedSearch: StoreSearchParams): string {
+    const params = new URLSearchParams();
+
+    if (resolvedSearch.q?.trim()) {
+        params.set('q', resolvedSearch.q.trim());
+    }
+
+    const rawFormats =
+        resolvedSearch.formats ??
+        resolvedSearch.format ??
+        resolvedSearch.software ??
+        '';
+    if (rawFormats.trim()) {
+        params.set('formats', rawFormats.trim());
+    }
+
+    if (resolvedSearch.sort && resolvedSearch.sort !== 'newest') {
+        params.set('sort', resolvedSearch.sort);
+    }
+
+    if (page > 1) {
+        params.set('page', String(page));
+    }
+
+    const query = params.toString();
+    return query ? `?${query}` : '?';
+}
+
+function PaginationBar(props: {
+    currentPage: number;
+    totalPages: number;
+    searchParams: StoreSearchParams;
+}) {
+    const { currentPage, totalPages, searchParams } = props;
+
+    if (totalPages <= 1) {
+        return null;
+    }
+
+    const pages: (number | 'ellipsis')[] = [];
+    const delta = 1;
+
+    for (let i = 1; i <= totalPages; i++) {
+        if (
+            i === 1 ||
+            i === totalPages ||
+            (i >= currentPage - delta && i <= currentPage + delta)
+        ) {
+            pages.push(i);
+        } else if (pages[pages.length - 1] !== 'ellipsis') {
+            pages.push('ellipsis');
+        }
+    }
+
+    return (
+        <nav
+            aria-label="Pagination"
+            className="mt-10 flex flex-wrap items-center justify-center gap-2"
+        >
+            {currentPage > 1 ? (
+                <Link
+                    href={buildPageHref(currentPage - 1, searchParams)}
+                    className="px-3.5 py-2 rounded border border-neutral-800 bg-[#1A1A1E] text-xs uppercase tracking-wider text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                >
+                    Prev
+                </Link>
+            ) : (
+                <span className="px-3.5 py-2 rounded border border-neutral-900 bg-[#151518] text-xs uppercase tracking-wider text-neutral-600 cursor-not-allowed">
+                    Prev
+                </span>
+            )}
+
+            {pages.map((item, idx) => {
+                if (item === 'ellipsis') {
+                    return (
+                        <span
+                            key={`ellipsis-${idx}`}
+                            className="px-2.5 py-2 text-xs text-neutral-500 select-none"
+                        >
+                            ...
+                        </span>
+                    );
+                }
+
+                const isActive = item === currentPage;
+                return (
+                    <Link
+                        key={item}
+                        href={buildPageHref(item, searchParams)}
+                        aria-current={isActive ? 'page' : undefined}
+                        style={
+                            isActive
+                                ? {
+                                    backgroundColor: 'var(--btn-color, #3B9EE8)',
+                                    color: 'var(--btn-text-color, #FFFFFF)',
+                                    borderColor: 'var(--btn-color, #3B9EE8)',
+                                }
+                                : undefined
+                        }
+                        className={`min-w-[38px] text-center px-3 py-2 rounded border text-xs font-semibold transition-colors ${
+                            isActive
+                                ? ''
+                                : 'border-neutral-800 bg-[#1A1A1E] text-neutral-300 hover:text-white hover:border-neutral-600'
+                        }`}
+                    >
+                        {item}
+                    </Link>
+                );
+            })}
+
+            {currentPage < totalPages ? (
+                <Link
+                    href={buildPageHref(currentPage + 1, searchParams)}
+                    className="px-3.5 py-2 rounded border border-neutral-800 bg-[#1A1A1E] text-xs uppercase tracking-wider text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                >
+                    Next
+                </Link>
+            ) : (
+                <span className="px-3.5 py-2 rounded border border-neutral-900 bg-[#151518] text-xs uppercase tracking-wider text-neutral-600 cursor-not-allowed">
+                    Next
+                </span>
+            )}
+        </nav>
+    );
 }
 
 async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
@@ -269,6 +392,7 @@ async function StoreCategoryContent({ params, searchParams }: StorePageProps) {
                     <PaginationBar
                         currentPage={currentPage}
                         totalPages={totalPages}
+                        searchParams={resolvedSearch}
                     />
                 </>
             ) : (

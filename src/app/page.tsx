@@ -10,6 +10,11 @@ const LEGACY_CATEGORY_IMAGES: Record<string, string> = {
     '3d-models': '/uploads/category/Models.jpg',
 };
 
+function getDesktopColumns(count: number): number {
+    if (count <= 4) return 4;
+    return Math.min(5, Math.ceil(count / 2));
+}
+
 async function HomeCategories() {
     const categories = await prisma.category.findMany({
         where: { isVisible: true },
@@ -19,12 +24,19 @@ async function HomeCategories() {
         },
     });
 
+    const cols = getDesktopColumns(categories.length);
+    const gapPx = 28; // lg:gap-7 = 1.75rem = 28px
+    const desktopWidth = `calc((100% - ${(cols - 1) * gapPx}px) / ${cols})`;
+
     return (
-        <div className="flex flex-wrap justify-center gap-6 lg:gap-7">
+        <div
+            style={{ '--card-lg-w': desktopWidth } as React.CSSProperties}
+            className="flex flex-wrap justify-center gap-6 lg:gap-7"
+        >
             {categories.map((cat) => (
                 <div
                     key={cat.id}
-                    className="w-full sm:w-[calc(50%-12px)] lg:w-[calc(25%-21px)]"
+                    className="w-full sm:w-[calc(50%-12px)] lg:w-[var(--card-lg-w)]"
                 >
                     <CategoryCard3D
                         slug={cat.slug}

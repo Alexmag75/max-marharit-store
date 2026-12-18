@@ -91,6 +91,10 @@ function ProductFormEditorInner({
         editingProduct?.softwareVersion || ''
     );
 
+    const [assetCategories, setAssetCategories] = useState<{ id: number; name: string }[]>([]);
+    const [assetCategoryId, setAssetCategoryId] = useState<string>(
+        editingProduct?.assetCategoryId ? String(editingProduct.assetCategoryId) : ''
+    );
     const [coverImage, setCoverImage] = useState<string>(initialCover);
     const [imageUrls, setImageUrls] = useState<string[]>(initialGallery);
     const [uploadingCover, setUploadingCover] = useState(false);
@@ -134,6 +138,41 @@ function ProductFormEditorInner({
         );
     };
 
+    useEffect(() => {
+        let cancelled = false;
+        async function loadFormatsAndAssetCategories() {
+            try {
+                const [fmtRes, acRes] = await Promise.all([
+                    fetch('/api/admin/formats'),
+                    fetch('/api/admin/asset-categories'),
+                ]);
+
+                const fmtData = await fmtRes.json().catch(() => ({}));
+                if (!cancelled && fmtRes.ok && Array.isArray(fmtData.formats)) {
+                    const dbNames: string[] = fmtData.formats
+                        .map((f: { name?: string }) =>
+                            typeof f.name === 'string' ? f.name.trim() : ''
+                        )
+                        .filter(Boolean);
+                    setAvailableFormats((prev) => Array.from(new Set([...prev, ...dbNames])));
+                }
+
+                const acData = await acRes.json().catch(() => ({}));
+                if (!cancelled && acRes.ok && Array.isArray(acData.assetCategories)) {
+                    setAssetCategories(
+                        acData.assetCategories
+                            .filter((x: { id?: number; name?: string }) => x && typeof x.id === 'number' && typeof x.name === 'string')
+                            .map((x: { id: number; name: string }) => ({ id: x.id, name: x.name.trim() }))
+                    );
+                }
+            } catch {
+            }
+        }
+        loadFormatsAndAssetCategories();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
     const handleAddCustomFormat = async () => {
         const clean = customFormatInput.trim();
         if (!clean) return;
@@ -298,6 +337,9 @@ function ProductFormEditorInner({
 
         const cleanCover = coverImage || null;
         const cleanGallery = imageUrls.filter((u) => u && u !== cleanCover);
+        const matchedPrimary = assetCategories.find(
+            (ac) => ac.name.toLowerCase() === (selectedAssetCategories[0] ?? '').toLowerCase()
+        );
 
         const payload = {
             title,
@@ -305,6 +347,8 @@ function ProductFormEditorInner({
             description,
             tags: tagsInput,
             categoryId: Number(categoryId),
+            assetCategoryId: assetCategoryId ? Number(assetCategoryId) : null,
+            assetCategories: selectedAssetCategories,
             coverImage: cleanCover,
             formats: selectedFormats,
             fileFormat: selectedFormats.join(', '),
@@ -349,6 +393,49 @@ function ProductFormEditorInner({
 
 
 
+    function parseAssetCategoriesValue(raw: unknown, fallbackName?: string | null): string[] {
+        const result: string[] = [];
+        const pushItem = (v: unknown) => {
+            if (typeof v !== 'string') return;
+            const clean = v.trim();
+            if (clean && !result.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+                result.push(clean);
+            }
+        };
+
+        if (Array.isArray(raw)) {
+            raw.forEach(pushItem);
+        } else if (typeof raw === 'string' && raw.trim()) {
+            if (raw.trim().startsWith('[')) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) parsed.forEach(pushItem);
+                } catch {
+                    raw.split(',').forEach(pushItem);
+                }
+            } else {
+                raw.split(',').forEach(pushItem);
+            }
+        }
+
+        if (fallbackName) pushItem(fallbackName);
+        return result;
+    }
+
+    const [selectedAssetCategories, setSelectedAssetCategories] = useState<string[]>(() =>
+        parseAssetCategoriesValue(
+            editingProduct?.assetCategories,
+            editingProduct?.assetCategory?.name
+        )
+    );
+
+    const toggleAssetCategory = (name: string) => {
+        setSelectedAssetCategories((prev) =>
+            prev.some((x) => x.toLowerCase() === name.toLowerCase())
+                ? prev.filter((x) => x.toLowerCase() !== name.toLowerCase())
+                : [...prev, name]
+        );
+    };
     return (
         <section className="bg-[#1A1A1E] border border-neutral-800 rounded-lg p-6 sm:p-8">
             <div className="flex items-center justify-between gap-4 mb-6">
@@ -369,7 +456,7 @@ function ProductFormEditorInner({
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
                     <div>
                         <label className="block text-xs uppercase tracking-wider text-neutral-400 mb-1.5">
                             Category *
@@ -442,7 +529,32 @@ function ProductFormEditorInner({
                         onChangeSoftwareVersion={setSoftwareVersion}
                     />
                 </div>
-
+                <div className="pt-4 border-t border-neutral-800 space-y-3">
+                    <div className="text-xs uppercase tracking-wider text-neutral-300 font-semibold">
+                        Asset Categories ({selectedAssetCategories.length} выбрано)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {assetCategories.map((ac) => {
+                            const active = selectedAssetCategories.some(
+                                (x) => x.toLowerCase() === ac.name.toLowerCase()
+                            );
+                            return (
+                                <button
+                                    key={ac.id}
+                                    type="button"
+                                    onClick={() => toggleAssetCategory(ac.name)}
+                                    className={`px-3 py-1.5 rounded text-xs font-semibold border cursor-pointer transition-colors ${
+                                        active
+                                            ? 'bg-[var(--btn-color,#38BDF8)] text-[var(--btn-text-color,#FFFFFF)] border-transparent'
+                                            : 'bg-[#121215] text-neutral-300 border-neutral-700 hover:border-neutral-500'
+                                    }`}
+                                >
+                                    {ac.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
                 <RichDescriptionEditor
                     value={description}
                     onChange={setDescription}
@@ -524,7 +636,7 @@ function ProductFormEditorInner({
                     </div>
 
                     {imageUrls.length > 0 && (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 gap-3 pt-2">
                             {imageUrls.map((url, idx) => {
                                 const isDragged = draggedIndex === idx;
                                 return (

@@ -35,12 +35,42 @@ function normalizeFormatsList(input: unknown): string[] {
     return [];
 }
 
+function normalizeAssetCategoriesList(input: unknown): string[] {
+    const result: string[] = [];
+    const pushVal = (v: unknown) => {
+        if (typeof v !== 'string') return;
+        const clean = v.trim();
+        if (clean && !result.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+            result.push(clean);
+        }
+    };
+
+    if (Array.isArray(input)) {
+        input.forEach(pushVal);
+    } else if (typeof input === 'string' && input.trim()) {
+        const trimmed = input.trim();
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) parsed.forEach(pushVal);
+            } catch {
+                trimmed.split(',').forEach(pushVal);
+            }
+        } else {
+            trimmed.split(',').forEach(pushVal);
+        }
+    }
+
+    return result;
+}
+
 export async function GET() {
     try {
         const products = await prisma.product.findMany({
             orderBy: { createdAt: 'desc' },
             include: {
                 category: true,
+                assetCategory: true,
                 images: { orderBy: { order: 'asc' } },
                 storeLinks: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
             },
@@ -60,6 +90,8 @@ export async function POST(req: NextRequest) {
             price,
             description,
             categoryId,
+            assetCategories,
+            assetCategoryId,
             tags,
             coverImage,
             formats,
@@ -98,7 +130,6 @@ export async function POST(req: NextRequest) {
                 ? coverImage.trim()
                 : cleanImages[0]?.url || null;
 
-
         const finalImages =
             resolvedCover && !cleanImages.some((img) => img.url === resolvedCover)
                 ? [
@@ -127,6 +158,30 @@ export async function POST(req: NextRequest) {
                     create: { name: fmt },
                 })
                 .catch(() => null);
+        }
+
+        const assetCategoryList = normalizeAssetCategoriesList(assetCategories);
+        for (const acName of assetCategoryList) {
+            await prisma.assetCategoryOption
+                .upsert({
+                    where: { name: acName },
+                    update: {},
+                    create: { name: acName },
+                })
+                .catch(() => null);
+        }
+
+        let resolvedAssetCategoryId: number | null = null;
+        if (assetCategoryId !== undefined && assetCategoryId !== null && assetCategoryId !== '') {
+            const parsedId = Number(assetCategoryId);
+            if (Number.isFinite(parsedId)) {
+                resolvedAssetCategoryId = parsedId;
+            }
+        } else if (assetCategoryList.length > 0) {
+            const firstOption = await prisma.assetCategoryOption
+                .findUnique({ where: { name: assetCategoryList[0] } })
+                .catch(() => null);
+            resolvedAssetCategoryId = firstOption ? firstOption.id : null;
         }
 
         const cleanStoreLinks = Array.isArray(storeLinks)
@@ -180,11 +235,17 @@ export async function POST(req: NextRequest) {
                 fileFormat: formatList.length > 0 ? formatList.join(', ') : fileFormat?.trim() || null,
                 softwareVersion: softwareVersion?.trim() || null,
                 categoryId: category.id,
+                assetCategories:
+                    assetCategoryList.length > 0
+                        ? JSON.stringify(assetCategoryList)
+                        : null,
+                assetCategoryId: resolvedAssetCategoryId,
                 images: { create: finalImages },
                 storeLinks: { create: cleanStoreLinks },
             },
             include: {
                 category: true,
+                assetCategory: true,
                 images: { orderBy: { order: 'asc' } },
                 storeLinks: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
             },

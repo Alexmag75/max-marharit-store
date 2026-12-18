@@ -27,17 +27,34 @@ const inter = Inter({
   variable: '--font-inter',
 });
 
+const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.SITE_URL ||
+    'http://localhost:3000'
+).replace(/\/+$/, '');
+
 export const metadata: Metadata = {
-  title: '3D Portfolio & Store',
-  description: 'Hard-surface 3D concept design, models, kitbashes, addons & courses',
+  metadataBase: new URL(siteUrl),
+  alternates: {
+    canonical: '/',
+  },
+  title: {
+    default: 'Max Marharit Store — 3D Portfolio & Store',
+    template: '%s | Max Marharit Store',
+  },
+  description:
+      'Hard-surface 3D concept design, models, kitbashes, addons & courses by Max Marharit.',
+  openGraph: {
+    type: 'website',
+    siteName: 'Max Marharit Store',
+    locale: 'en_US',
+  },
 };
 
 function resolveFontStack(preset: string, fallbackVar: string): string {
   if (preset.includes('Oswald')) return `var(--font-oswald), ${fallbackVar}, sans-serif`;
   if (preset.includes('Teko')) return `var(--font-teko), var(--font-oswald), sans-serif`;
-  if (preset.includes('Inter')) return `var(--font-inter), ${fallbackVar}, sans-serif`;
-  if (preset.includes('Montserrat')) return `var(--font-montserrat), sans-serif`;
-  return `${fallbackVar}, sans-serif`;
+  if (preset.includes('Inter')) return `var(--font-inter), ${fallbackVar}, sans-serif`; if (preset.includes('Montserrat')) return `var(--font-montserrat), sans-serif`; return `${fallbackVar}, sans-serif`;
 }
 
 function resolveFontWeight(preset: string, defaultWeight: string): string {
@@ -73,7 +90,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       };
     }
   } catch {
-
   }
 
   const cssVars = {
@@ -93,9 +109,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
       <html
-          lang="ru"
+          lang="en"
           style={cssVars}
-          className={`${montserrat.variable} ${oswald.variable} ${teko.variable} ${inter.variable} h-full antialiased`}
+          className={`${montserrat.variable}${oswald.variable} ${teko.variable}${inter.variable} h-full antialiased`}
       >
       <body
           style={{ backgroundColor: 'var(--bg-color, #121215)' }}

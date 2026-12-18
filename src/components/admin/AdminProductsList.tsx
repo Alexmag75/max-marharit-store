@@ -14,6 +14,40 @@ interface AdminProductsListProps {
 
 const ITEMS_PER_PAGE = 15;
 
+function extractAssetCategories(product: AdminProduct): string[] {
+    const list: string[] = [];
+    const add = (val: unknown) => {
+        if (typeof val !== 'string') return;
+        const clean = val.trim();
+        if (clean && !list.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+            list.push(clean);
+        }
+    };
+
+    const raw = product.assetCategories;
+    if (Array.isArray(raw)) {
+        raw.forEach(add);
+    } else if (typeof raw === 'string' && raw.trim()) {
+        const trimmed = raw.trim();
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) parsed.forEach(add);
+            } catch {
+                trimmed.split(',').forEach(add);
+            }
+        } else {
+            trimmed.split(',').forEach(add);
+        }
+    }
+
+    if (product.assetCategory?.name) {
+        add(product.assetCategory.name);
+    }
+
+    return list;
+}
+
 export default function AdminProductsList({
                                               products,
                                               categories,
@@ -23,11 +57,24 @@ export default function AdminProductsList({
                                           }: AdminProductsListProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+    const [selectedAssetCategory, setSelectedAssetCategory] = useState<string>('all');
     const [currentPage, setCurrentPage] = useState(1);
+
+    const availableAssetCategories = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const p of products) {
+            for (const name of extractAssetCategories(p)) {
+                const key = name.toLowerCase();
+                if (!map.has(key)) {
+                    map.set(key, name);
+                }
+            }
+        }
+        return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+    }, [products]);
 
     const filteredProducts = useMemo(() => {
         const normalizedQuery = searchQuery.trim().toLowerCase();
-
         return products.filter((p) => {
             if (
                 selectedCategoryId !== 'all' &&
@@ -36,17 +83,34 @@ export default function AdminProductsList({
                 return false;
             }
 
-            if (normalizedQuery) {
-                const titleMatch = p.title.toLowerCase().includes(normalizedQuery);
-                const slugMatch = p.slug.toLowerCase().includes(normalizedQuery);
-                if (!titleMatch && !slugMatch) {
+            const productAssetCats = extractAssetCategories(p);
+            if (selectedAssetCategory === 'none') {
+                if (productAssetCats.length > 0 || p.assetCategoryId != null) {
+                    return false;
+                }
+            } else if (selectedAssetCategory !== 'all') {
+                const target = selectedAssetCategory.toLowerCase();
+                const matchesName = productAssetCats.some((c) => c.toLowerCase() === target);
+                const matchesLegacyId =
+                    p.assetCategoryId != null && String(p.assetCategoryId) === selectedAssetCategory;
+                if (!matchesName && !matchesLegacyId) {
                     return false;
                 }
             }
 
+            if (normalizedQuery) {
+                const titleMatch = p.title.toLowerCase().includes(normalizedQuery);
+                const slugMatch = p.slug.toLowerCase().includes(normalizedQuery);
+                const assetCatMatch = productAssetCats.some((c) =>
+                    c.toLowerCase().includes(normalizedQuery)
+                );
+                if (!titleMatch && !slugMatch && !assetCatMatch) {
+                    return false;
+                }
+            }
             return true;
         });
-    }, [products, searchQuery, selectedCategoryId]);
+    }, [products, searchQuery, selectedCategoryId, selectedAssetCategory]);
 
     const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
     const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -56,7 +120,15 @@ export default function AdminProductsList({
         return filteredProducts.slice(startIndex, startIndex + ITEMS_PER_PAGE);
     }, [filteredProducts, safeCurrentPage]);
 
-    const hasActiveFilters = searchQuery.trim() !== '' || selectedCategoryId !== 'all';
+    const hasActiveFilters =
+        searchQuery.trim() !== '' ||
+        selectedCategoryId !== 'all' ||
+        selectedAssetCategory !== 'all';
+
+    const handleAssetCategoryChange = (value: string) => {
+        setSelectedAssetCategory(value);
+        setCurrentPage(1);
+    };
 
     const handleSearchChange = (value: string) => {
         setSearchQuery(value);
@@ -71,6 +143,7 @@ export default function AdminProductsList({
     const resetFilters = () => {
         setSearchQuery('');
         setSelectedCategoryId('all');
+        setSelectedAssetCategory('all');
         setCurrentPage(1);
     };
 
@@ -163,6 +236,21 @@ export default function AdminProductsList({
                         ))}
                     </select>
 
+                    <select
+                        value={selectedAssetCategory}
+                        onChange={(e) => handleAssetCategoryChange(e.target.value)}
+                        aria-label="Filter by asset category"
+                        className="sm:w-56 bg-[#121215] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-neutral-200 outline-none cursor-pointer"
+                    >
+                        <option value="all">All asset categories</option>
+                        <option value="none">Without asset category</option>
+                        {availableAssetCategories.map((name) => (
+                            <option key={name} value={name}>
+                                {name}
+                            </option>
+                        ))}
+                    </select>
+
                     {hasActiveFilters && (
                         <button
                             type="button"
@@ -200,6 +288,7 @@ export default function AdminProductsList({
                                 p.coverImage ||
                                 p.images.find((i) => i.isCover)?.url ||
                                 p.images[0]?.url;
+                            const productAssetCats = extractAssetCategories(p);
                             return (
                                 <div
                                     key={p.id}
@@ -232,6 +321,14 @@ export default function AdminProductsList({
                                                 <span className="text-xs px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
                                                     {p.category.title}
                                                 </span>
+                                                {productAssetCats.map((acName) => (
+                                                    <span
+                                                        key={acName}
+                                                        className="text-xs px-2 py-0.5 rounded bg-[#1F2A33] border border-sky-500/30 text-sky-300"
+                                                    >
+                                                        {acName}
+                                                    </span>
+                                                ))}
                                                 <span className="text-xs font-bold text-[var(--btn-color,#38BDF8)]">
                                                     {p.price}
                                                 </span>

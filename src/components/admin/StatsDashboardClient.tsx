@@ -78,6 +78,7 @@ export default function StatsDashboardClient({
 
         async function loadFilteredStats() {
             setLoading(true);
+            setError(null);
             try {
                 const params = new URLSearchParams({
                     period,

@@ -37,6 +37,9 @@ export interface AdminProduct {
     tags?: string | null;
     coverImage?: string | null;
     formats?: string | null;
+    assetCategoryId?: number | null;
+    assetCategory?: { id: number; name: string } | null;
+    assetCategories?: string[] | string | null;
     fileFormat: string | null;
     softwareVersion: string | null;
     viewsCount: number;
@@ -125,7 +128,6 @@ export default function AdminDashboard({
                 router.refresh();
             }
         } catch {
-            // игнорируем ошибку удаления
         }
     };
 

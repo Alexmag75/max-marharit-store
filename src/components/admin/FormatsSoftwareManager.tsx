@@ -14,13 +14,16 @@ interface NamedOption {
 export default function FormatsSoftwareManager() {
     const [formats, setFormats] = useState<string[]>(DEFAULT_FORMAT_PRESETS);
     const [software, setSoftware] = useState<string[]>(DEFAULT_SOFTWARE_PRESETS);
+    const [assetCategories, setAssetCategories] = useState<string[]>([]);
 
     const [newFormat, setNewFormat] = useState('');
     const [newSoftware, setNewSoftware] = useState('');
+    const [newAssetCategory, setNewAssetCategory] = useState('');
 
     const [loading, setLoading] = useState(true);
     const [savingFormat, setSavingFormat] = useState(false);
     const [savingSoftware, setSavingSoftware] = useState(false);
+    const [savingAssetCategory, setSavingAssetCategory] = useState(false);
     const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
     useEffect(() => {
@@ -29,13 +32,15 @@ export default function FormatsSoftwareManager() {
         async function loadAll() {
             setLoading(true);
             try {
-                const [fmtRes, swRes] = await Promise.all([
+                const [fmtRes, swRes, acRes] = await Promise.all([
                     fetch('/api/admin/formats'),
                     fetch('/api/admin/software'),
+                    fetch('/api/admin/asset-categories'),
                 ]);
 
                 const fmtData = await fmtRes.json().catch(() => ({}));
                 const swData = await swRes.json().catch(() => ({}));
+                const acData = await acRes.json().catch(() => ({}));
 
                 if (!cancelled) {
                     if (fmtRes.ok && Array.isArray(fmtData.formats)) {
@@ -50,6 +55,13 @@ export default function FormatsSoftwareManager() {
                             .map((s: NamedOption) => (typeof s.name === 'string' ? s.name.trim() : ''))
                             .filter(Boolean);
                         setSoftware(Array.from(new Set([...DEFAULT_SOFTWARE_PRESETS, ...dbSoftware])));
+                    }
+
+                    if (acRes.ok && Array.isArray(acData.assetCategories)) {
+                        const dbAssetCategories = acData.assetCategories
+                            .map((a: NamedOption) => (typeof a.name === 'string' ? a.name.trim() : ''))
+                            .filter(Boolean);
+                        setAssetCategories(Array.from(new Set(dbAssetCategories)));
                     }
                 }
             } catch {
@@ -169,6 +181,57 @@ export default function FormatsSoftwareManager() {
         }
     };
 
+    const handleAddAssetCategory = async () => {
+        const clean = newAssetCategory.trim();
+        if (!clean) return;
+        setSavingAssetCategory(true);
+        setStatusMsg(null);
+        try {
+            const res = await fetch('/api/admin/asset-categories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: clean }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setStatusMsg({ type: 'err', text: data.error || 'Error adding asset category' });
+                return;
+            }
+            const savedName = data?.assetCategory?.name?.trim() || clean;
+            setAssetCategories((prev) =>
+                prev.some((x) => x.toLowerCase() === savedName.toLowerCase())
+                    ? prev
+                    : [...prev, savedName]
+            );
+            setNewAssetCategory('');
+            setStatusMsg({ type: 'ok', text: `Asset Category «${savedName}» saved in the directory` });
+        } catch {
+            setStatusMsg({ type: 'err', text: 'Network error when adding an asset category' });
+        } finally {
+            setSavingAssetCategory(false);
+        }
+    };
+
+    const handleDeleteAssetCategory = async (name: string) => {
+        setStatusMsg(null);
+        try {
+            const res = await fetch('/api/admin/asset-categories', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name }),
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                setStatusMsg({ type: 'err', text: data.error || 'Error removing asset category' });
+                return;
+            }
+            setAssetCategories((prev) => prev.filter((x) => x.toLowerCase() !== name.toLowerCase()));
+            setStatusMsg({ type: 'ok', text: `Asset Category «${name}» removed from the directory` });
+        } catch {
+            setStatusMsg({ type: 'err', text: 'Network error while removing asset category' });
+        }
+    };
+
     return (
         <section className="bg-[#1A1A1E] border border-neutral-800 rounded-lg p-6 sm:p-8 space-y-8">
             <div>
@@ -212,7 +275,7 @@ export default function FormatsSoftwareManager() {
                                             handleAddFormat();
                                         }
                                     }}
-                                    placeholder="For example: .GLB или .FBX"
+                                    placeholder="For example: .GLB or .FBX"
                                     className="flex-1 sm:w-52 bg-[#1A1A1E] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded px-3 py-1.5 text-xs outline-none"
                                 />
                                 <button
@@ -302,6 +365,66 @@ export default function FormatsSoftwareManager() {
                                 </div>
                             ))}
                         </div>
+                    </div>
+
+                    <div className="bg-[#121215] border border-neutral-800 rounded-lg p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h2 className="text-xs uppercase tracking-wider text-[var(--btn-color,#38BDF8)] font-bold">
+                                Asset Categories ({assetCategories.length})
+                            </h2>
+                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                                <input
+                                    type="text"
+                                    value={newAssetCategory}
+                                    onChange={(e) => setNewAssetCategory(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleAddAssetCategory();
+                                        }
+                                    }}
+                                    placeholder="For example: Sci-Fi, Weapons, Props"
+                                    className="flex-1 sm:w-52 bg-[#1A1A1E] border border-neutral-700 focus:border-[var(--btn-color,#38BDF8)] rounded px-3 py-1.5 text-xs outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleAddAssetCategory}
+                                    disabled={savingAssetCategory || !newAssetCategory.trim()}
+                                    style={{
+                                        backgroundColor: 'var(--btn-color, #38BDF8)',
+                                        color: 'var(--btn-text-color, #FFFFFF)',
+                                    }}
+                                    className="px-4 py-2 rounded-md hover:brightness-110 disabled:opacity-40 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all"
+                                >
+                                    {savingAssetCategory ? '...' : '+ Asset Category'}
+                                </button>
+                            </div>
+                        </div>
+
+                        {assetCategories.length === 0 ? (
+                            <p className="text-xs text-neutral-500">
+                                No asset categories added yet.
+                            </p>
+                        ) : (
+                            <div className="flex flex-wrap gap-2">
+                                {assetCategories.map((ac) => (
+                                    <div
+                                        key={ac}
+                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-[#1A1A1E] border border-neutral-700 text-xs font-semibold text-neutral-200"
+                                    >
+                                        <span>{ac}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeleteAssetCategory(ac)}
+                                            title={`Remove asset category ${ac}`}
+                                            className="text-neutral-400 hover:text-red-400 leading-none cursor-pointer"
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </>
             )}

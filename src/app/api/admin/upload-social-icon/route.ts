@@ -10,7 +10,7 @@ const ALLOWED_TYPES: Record<string, string> = {
     'image/svg+xml': '.svg',
 };
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 МБ
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export async function POST(req: Request) {
     try {

@@ -11,7 +11,7 @@ function normalizeSort(val: string | null): SortOption {
     return VALID_SORTS.includes(val as SortOption) ? (val as SortOption) : 'newest';
 }
 
-function parseFormatsParam(raw: string | null, availableFormats: string[]): string[] {
+function parseListParam(raw: string | null, availableOptions: string[]): string[] {
     if (!raw) return [];
     const requested = raw
         .split(',')
@@ -20,11 +20,16 @@ function parseFormatsParam(raw: string | null, availableFormats: string[]): stri
 
     if (requested.length === 0) return [];
 
-    // Сопоставляем с каноническим написанием из availableFormats
     const matched: string[] = [];
     for (const req of requested) {
-        const found = availableFormats.find(
-            (fmt) => fmt.toLowerCase() === req.toLowerCase()
+        if (req.toLowerCase() === 'none') {
+            if (!matched.some((m) => m.toLowerCase() === 'none')) {
+                matched.push('none');
+            }
+            continue;
+        }
+        const found = availableOptions.find(
+            (opt) => opt.toLowerCase() === req.toLowerCase()
         );
         const canonical = found || req;
         if (!matched.some((m) => m.toLowerCase() === canonical.toLowerCase())) {
@@ -34,11 +39,17 @@ function parseFormatsParam(raw: string | null, availableFormats: string[]): stri
     return matched;
 }
 
+export interface AssetCategoryOption {
+    id: number;
+    name: string;
+}
+
 interface CatalogControlsProps {
     totalFilteredCount: number;
     currentPage: number;
     totalPages: number;
     availableFormats?: string[];
+    availableAssetCategories?: AssetCategoryOption[];
 }
 
 export default function CatalogControls({
@@ -46,39 +57,54 @@ export default function CatalogControls({
                                             currentPage,
                                             totalPages,
                                             availableFormats = [],
+                                            availableAssetCategories = [],
                                         }: CatalogControlsProps) {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
 
+    const assetCategoryNames = availableAssetCategories.map((ac) => ac.name);
+
     const [queryText, setQueryText] = useState(searchParams.get('q') ?? '');
     const [selectedFormats, setSelectedFormats] = useState<string[]>(() =>
-        parseFormatsParam(
+        parseListParam(
             searchParams.get('formats') ?? searchParams.get('format') ?? searchParams.get('software'),
             availableFormats
         )
     );
+    const [selectedAssetCategories, setSelectedAssetCategories] = useState<string[]>(() =>
+        parseListParam(searchParams.get('assetCategory'), assetCategoryNames)
+    );
     const [sortOption, setSortOption] = useState(normalizeSort(searchParams.get('sort')));
-    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const [formatsOpen, setFormatsOpen] = useState(false);
+    const [assetCatsOpen, setAssetCatsOpen] = useState(false);
 
-    const dropdownRef = useRef<HTMLDivElement | null>(null);
+    const formatsRef = useRef<HTMLDivElement | null>(null);
+    const assetCatsRef = useRef<HTMLDivElement | null>(null);
     const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         setQueryText(searchParams.get('q') ?? '');
         setSelectedFormats(
-            parseFormatsParam(
+            parseListParam(
                 searchParams.get('formats') ?? searchParams.get('format') ?? searchParams.get('software'),
                 availableFormats
             )
         );
+        setSelectedAssetCategories(
+            parseListParam(searchParams.get('assetCategory'), assetCategoryNames)
+        );
         setSortOption(normalizeSort(searchParams.get('sort')));
-    }, [searchParams, availableFormats]);
+    }, [searchParams, availableFormats, availableAssetCategories]);
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-                setDropdownOpen(false);
+            const target = e.target as Node;
+            if (formatsRef.current && !formatsRef.current.contains(target)) {
+                setFormatsOpen(false);
+            }
+            if (assetCatsRef.current && !assetCatsRef.current.contains(target)) {
+                setAssetCatsOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -93,18 +119,26 @@ export default function CatalogControls({
         };
     }, []);
 
-    // Если выбраны все доступные форматы или ничего не выбрано — считаем, что активен режим ALL
-    const allSelected =
+    const allFormatsSelected =
         selectedFormats.length === 0 ||
         (availableFormats.length > 0 && selectedFormats.length === availableFormats.length);
 
-    const formatsSummaryText = allSelected
+    const formatsSummaryText = allFormatsSelected
         ? 'ALL'
         : selectedFormats.join(', ');
+
+    const allAssetCatsSelected = selectedAssetCategories.length === 0;
+
+    const assetCatsSummaryText = allAssetCatsSelected
+        ? 'ALL'
+        : selectedAssetCategories
+            .map((item) => (item.toLowerCase() === 'none' ? 'Without asset category' : item))
+            .join(', ');
 
     const buildAndPushUrl = (updates: {
         q?: string;
         formats?: string[];
+        assetCategories?: string[];
         sort?: SortOption;
         page?: number;
     }) => {
@@ -116,6 +150,10 @@ export default function CatalogControls({
 
         const nextQ = updates.q !== undefined ? updates.q.trim() : queryText.trim();
         const nextFormats = updates.formats !== undefined ? updates.formats : selectedFormats;
+        const nextAssetCats =
+            updates.assetCategories !== undefined
+                ? updates.assetCategories
+                : selectedAssetCategories;
         const nextSort = updates.sort ?? sortOption;
         const nextPage = updates.page ?? 1;
 
@@ -125,14 +163,20 @@ export default function CatalogControls({
             params.delete('q');
         }
 
-        const isAllNow =
+        const isAllFormatsNow =
             nextFormats.length === 0 ||
             (availableFormats.length > 0 && nextFormats.length === availableFormats.length);
 
-        if (!isAllNow && nextFormats.length > 0) {
+        if (!isAllFormatsNow && nextFormats.length > 0) {
             params.set('formats', nextFormats.join(','));
         } else {
             params.delete('formats');
+        }
+
+        if (nextAssetCats.length > 0) {
+            params.set('assetCategory', nextAssetCats.join(','));
+        } else {
+            params.delete('assetCategory');
         }
 
         if (nextSort !== 'newest') {
@@ -158,8 +202,7 @@ export default function CatalogControls({
         }
     };
 
-    const handleToggleAll = () => {
-        // Клик по ALL включает режим "все форматы" (сбрасывает точечный выбор)
+    const handleToggleAllFormats = () => {
         setSelectedFormats([]);
         buildAndPushUrl({ formats: [], page: 1 });
     };
@@ -170,8 +213,7 @@ export default function CatalogControls({
         );
 
         let nextList: string[];
-        if (allSelected) {
-            // Если был выбран ALL — при клике на конкретный формат ALL отключается и выбирается этот формат
+        if (allFormatsSelected) {
             nextList = [fmt];
         } else if (exists) {
             nextList = selectedFormats.filter(
@@ -180,14 +222,32 @@ export default function CatalogControls({
         } else {
             nextList = [...selectedFormats, fmt];
         }
-
-        // Если в итоге выбраны все форматы — нормализуем в [] (что отобразится как ALL)
         if (availableFormats.length > 0 && nextList.length === availableFormats.length) {
             nextList = [];
         }
 
         setSelectedFormats(nextList);
         buildAndPushUrl({ formats: nextList, page: 1 });
+    };
+
+    const handleToggleAllAssetCats = () => {
+        setSelectedAssetCategories([]);
+        buildAndPushUrl({ assetCategories: [], page: 1 });
+    };
+
+    const handleToggleAssetCategory = (value: string) => {
+        const exists = selectedAssetCategories.some(
+            (item) => item.toLowerCase() === value.toLowerCase()
+        );
+
+        const nextList = exists
+            ? selectedAssetCategories.filter(
+                (item) => item.toLowerCase() !== value.toLowerCase()
+            )
+            : [...selectedAssetCategories, value];
+
+        setSelectedAssetCategories(nextList);
+        buildAndPushUrl({ assetCategories: nextList, page: 1 });
     };
 
     const scheduleSearchUpdate = (nextValue: string) => {
@@ -212,19 +272,21 @@ export default function CatalogControls({
         }
         setQueryText('');
         setSelectedFormats([]);
+        setSelectedAssetCategories([]);
         setSortOption('newest');
         router.replace(pathname, { scroll: false });
     };
 
     const hasActiveFilters =
         queryText.trim().length > 0 ||
-        !allSelected ||
+        !allFormatsSelected ||
+        !allAssetCatsSelected ||
         sortOption !== 'newest';
 
     return (
         <div className="space-y-6 mb-8">
             <div className="bg-[#1A1A1E] border border-neutral-800 rounded-xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                <div className="md:col-span-4">
+                <div className="md:col-span-3">
                     <label
                         htmlFor="product-search"
                         className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5"
@@ -280,20 +342,23 @@ export default function CatalogControls({
                     </div>
                 </div>
 
-                <div className="md:col-span-4" ref={dropdownRef}>
+                <div className="md:col-span-3" ref={formatsRef}>
                     <span className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5">
                         Formats
                     </span>
                     <div className="relative">
                         <button
                             type="button"
-                            onClick={() => setDropdownOpen((prev) => !prev)}
+                            onClick={() => {
+                                setFormatsOpen((prev) => !prev);
+                                setAssetCatsOpen(false);
+                            }}
                             className="w-full bg-[#121215] border border-neutral-700 hover:border-neutral-600 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-white outline-none transition-colors cursor-pointer flex items-center justify-between gap-2 text-left"
                         >
                             <span className="truncate">{formatsSummaryText}</span>
                             <svg
                                 className={`w-4 h-4 text-neutral-400 shrink-0 transition-transform ${
-                                    dropdownOpen ? 'rotate-180' : ''
+                                    formatsOpen ? 'rotate-180' : ''
                                 }`}
                                 fill="none"
                                 stroke="currentColor"
@@ -304,13 +369,13 @@ export default function CatalogControls({
                             </svg>
                         </button>
 
-                        {dropdownOpen && (
+                        {formatsOpen && (
                             <div className="absolute z-30 mt-1.5 w-full max-h-64 overflow-y-auto bg-[#1A1A1E] border border-neutral-700 rounded-md shadow-xl py-1.5">
                                 <label className="flex items-center gap-2.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-neutral-800/80 cursor-pointer border-b border-neutral-800">
                                     <input
                                         type="checkbox"
-                                        checked={allSelected}
-                                        onChange={handleToggleAll}
+                                        checked={allFormatsSelected}
+                                        onChange={handleToggleAllFormats}
                                         className="w-4 h-4 rounded accent-[var(--btn-color,#38BDF8)] cursor-pointer"
                                     />
                                     <span>ALL</span>
@@ -319,7 +384,7 @@ export default function CatalogControls({
                                 {availableFormats.length > 0 ? (
                                     availableFormats.map((fmt) => {
                                         const isChecked =
-                                            !allSelected &&
+                                            !allFormatsSelected &&
                                             selectedFormats.some(
                                                 (item) => item.toLowerCase() === fmt.toLowerCase()
                                             );
@@ -348,7 +413,88 @@ export default function CatalogControls({
                     </div>
                 </div>
 
-                <div className="md:col-span-4 flex items-end gap-2">
+                <div className="md:col-span-3" ref={assetCatsRef}>
+                    <span className="block text-[11px] uppercase tracking-widest text-neutral-400 font-bold mb-1.5">
+                        Asset Category
+                    </span>
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setAssetCatsOpen((prev) => !prev);
+                                setFormatsOpen(false);
+                            }}
+                            className="w-full bg-[#121215] border border-neutral-700 hover:border-neutral-600 focus:border-[var(--btn-color,#38BDF8)] rounded-md px-3 py-2 text-sm text-white outline-none transition-colors cursor-pointer flex items-center justify-between gap-2 text-left"
+                        >
+                            <span className="truncate">{assetCatsSummaryText}</span>
+                            <svg
+                                className={`w-4 h-4 text-neutral-400 shrink-0 transition-transform ${
+                                    assetCatsOpen ? 'rotate-180' : ''
+                                }`}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                                viewBox="0 0 24 24"
+                            >
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+
+                        {assetCatsOpen && (
+                            <div className="absolute z-30 mt-1.5 w-full max-h-64 overflow-y-auto bg-[#1A1A1E] border border-neutral-700 rounded-md shadow-xl py-1.5">
+                                <label className="flex items-center gap-2.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-neutral-800/80 cursor-pointer border-b border-neutral-800">
+                                    <input
+                                        type="checkbox"
+                                        checked={allAssetCatsSelected}
+                                        onChange={handleToggleAllAssetCats}
+                                        className="w-4 h-4 rounded accent-[var(--btn-color,#38BDF8)] cursor-pointer"
+                                    />
+                                    <span>ALL</span>
+                                </label>
+
+                                <label className="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800/70 cursor-pointer border-b border-neutral-800/60">
+                                    <input
+                                        type="checkbox"
+                                        checked={selectedAssetCategories.some(
+                                            (item) => item.toLowerCase() === 'none'
+                                        )}
+                                        onChange={() => handleToggleAssetCategory('none')}
+                                        className="w-4 h-4 rounded accent-[var(--btn-color,#38BDF8)] cursor-pointer"
+                                    />
+                                    <span className="truncate">Without asset category</span>
+                                </label>
+
+                                {availableAssetCategories.length > 0 ? (
+                                    availableAssetCategories.map((ac) => {
+                                        const isChecked = selectedAssetCategories.some(
+                                            (item) => item.toLowerCase() === ac.name.toLowerCase()
+                                        );
+                                        return (
+                                            <label
+                                                key={ac.id}
+                                                className="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-200 hover:bg-neutral-800/70 cursor-pointer"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => handleToggleAssetCategory(ac.name)}
+                                                    className="w-4 h-4 rounded accent-[var(--btn-color,#38BDF8)] cursor-pointer"
+                                                />
+                                                <span className="truncate">{ac.name}</span>
+                                            </label>
+                                        );
+                                    })
+                                ) : (
+                                    <div className="px-3 py-2 text-xs text-neutral-500">
+                                        No asset categories available
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                <div className="md:col-span-3 flex items-end gap-2">
                     <div className="flex-1 min-w-0">
                         <label
                             htmlFor="catalog-sort"

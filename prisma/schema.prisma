@@ -39,6 +39,9 @@ model Product {
   formats         String?               @db.Text
   fileFormat      String?
   softwareVersion String?
+  assetCategoryId Int?
+  assetCategory   AssetCategoryOption?  @relation(fields: [assetCategoryId], references: [id], onDelete: SetNull)
+  assetCategories String?
   viewsCount      Int                   @default(0)
   categoryId      Int
   category        Category              @relation(fields: [categoryId], references: [id], onDelete: Cascade)
@@ -127,10 +130,10 @@ model ContactSocialLink {
   id        Int         @id @default(autoincrement())
   contactId Int         @default(1)
   contact   ContactPage @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  platform  String // 'linkedin' | 'youtube' | 'artstation' | 'instagram' | 'custom'
+  platform  String
   label     String?
   url       String
-  iconUrl   String? // Если загружена своя картинка вместо встроенной иконки
+  iconUrl   String?
   sortOrder Int         @default(0)
   createdAt DateTime    @default(now())
 }
@@ -165,4 +168,11 @@ model StoreLinkClickEvent {
   @@index([createdAt])
   @@index([storeLinkId, createdAt])
   @@index([productId, createdAt])
+}
+
+model AssetCategoryOption {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  products  Product[]
 }

@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
   experimental: {
     proxyClientMaxBodySize: "100mb",
   },
+  serverExternalPackages: ['@prisma/client', '.prisma/client'],
+
 };
+
 
 export default nextConfig;
